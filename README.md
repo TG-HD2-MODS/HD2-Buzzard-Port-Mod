@@ -46,6 +46,10 @@ cooldown of 22.5 s and a rearm of 240 s.
 - Only solo play is worked out in full. In co-op each player's machine is told of a strike and the host's drops the bombs, which has not been tried with two players.
 - Raw game data in the spec means HellForge's mod sync asks friends to trust the mod.
 
+## To-do list
+
+- [ ] Buzzard voicelines
+
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: both
