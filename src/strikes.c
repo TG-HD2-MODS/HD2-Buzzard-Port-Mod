@@ -12,23 +12,23 @@
 #define NAPALM_USES 2u
 #endif
 
-/* Not published, so chosen here: how far apart the napalm bombs fall and how fast, how long the mini-nuke lies in the ground
- * and how far before its target a bomb leaves the aircraft. */
-#define NAPALM_SPACING 6.0f
-#define NAPALM_INTERVAL 0.09f
-#define NAPALM_SCATTER 6.0f
-#define NUKE_FUSE 2.0f
-#define BOMB_LEAD 100.0f
-#define NUKE_PASS_SPEED 65.0f
+/* How long the mini-nuke lies in the ground, and how high above its target a bomb's damage starts down the line the bomb is
+ * drawn on. The game's own bomb is much faster than what is seen falling, so it is fired late and lands with it. */
+#define NUKE_FUSE 0.7f
+#define FIRE_HEIGHT 100.0f
 
 /* Vanilla rows the bombs copy, by projectile type. */
 #define BOMB_EAGLE_NAPALM 141u
 #define BOMB_EAGLE_500KG 239u
 
+/* The flight and the pattern are measured from a recording of the live game, by the aircraft's wingspan and the distance the
+ * beacon showed. */
 Strike g_strikes[STRIKE_COUNT] = {
-    [STRIKE_NUKE] = {"Buzzard Mini-Nuke Strike", NUKE_USES, NUKE_COOLDOWN, 10.0f, 1, 0.0f, 0.0f, 0.0f, BOMB_LEAD, NUKE_FUSE + 1.0f, 0, 0, 0, 0},
-    [STRIKE_NAPALM] = {"Buzzard Napalm Barrage", NAPALM_USES, 45.0f, 11.0f, 25, NAPALM_SPACING, NAPALM_INTERVAL, NAPALM_SCATTER,
-                       BOMB_LEAD, 1.5f, 0, 0, 0, 0},
+    [STRIKE_NUKE] = {.title = "Buzzard Mini-Nuke Strike", .uses = NUKE_USES, .cooldown = NUKE_COOLDOWN, .call_in = 10.0f, .linger = 1.0f,
+                     .height = 170.0f, .speed = 170.0f, .over = -2.0f, .bombs = 1, .release = -2.07f, .land = -NUKE_FUSE},
+    [STRIKE_NAPALM] = {.title = "Buzzard Napalm Barrage", .uses = NAPALM_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
+                       .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
+                       .land = -0.55f, .land_step = 0.0625f, .near = -10.0f, .row = 1.46f, .side = 14.0f},
 };
 
 static const Round kRounds[STRIKE_COUNT] = {
@@ -72,10 +72,9 @@ static BlastSpec g_blasts[B_COUNT] = {
     [B_NUKE_IMPACT] = {"tg/buzzard_port/mini_nuke_impact", HF_EXPLOSION_EAGLE_500KG_BOMB_PAYLOAD_IMPACT, D_NUKE_IMPACT, 1.0f, 3.0f, 6.0f, 0, 0},
     /* the live strike's package holds the Portable Hellbomb's effect, and its blast has the same numbers */
     [B_NUKE_BLAST] = {"tg/buzzard_port/mini_nuke_blast", HF_EXPLOSION_B100_PORTABLE_HELLBOMB_BEHAVIOR, D_NUKE_BLAST, 17.0f, 25.0f, 45.0f, 0, 0},
-    [B_NAPALM] = {"tg/buzzard_port/napalm_blast", HF_EXPLOSION_EAGLE_NAPALM_AIRSTRIKE_PAYLOAD_IMPACT, D_NAPALM_BLAST, 1.6f, 8.0f, 10.0f, 4, 0},
+    /* the live barrage's package holds the SEAF napalm shell's effect, not the Eagle's */
+    [B_NAPALM] = {"tg/buzzard_port/napalm_blast", HF_EXPLOSION_SEAF_GUN_NAPALM_SHELL_IMPACT, D_NAPALM_BLAST, 1.6f, 8.0f, 10.0f, 4, 0},
 };
-
-float StrikeSpeed(const Strike* s) { return s->interval > 0.0f ? s->spacing / s->interval : NUKE_PASS_SPEED; }
 
 /* ---- rows ---------------------------------------------------------------------------------------------------- */
 static uint32_t AddBomb(const HfApi* hf, HfMod* mod, const char* name, uint32_t base, int damage, int blast)
@@ -221,11 +220,10 @@ static void BeaconRows(HfMod* mod)
     {
         const Strike* s = &g_strikes[i];
         HfStratagemSettings* row = s->type != 0 ? (HfStratagemSettings*)hf->stratagem_row(s->type) : NULL;
-        float call_in = s->call_in - ARRIVE_SECONDS;
-        if (row == NULL || row->call_in_time == call_in) continue;
-        hf->log(mod, "%s: beacon %.1f s and %.1f s after it, now %.1f s", s->title, (double)row->call_in_time, (double)row->linger, (double)call_in);
-        row->call_in_time = call_in;
-        row->linger = ARRIVE_SECONDS + (float)(s->bombs - 1) * s->interval + s->linger;
+        if (row == NULL || row->call_in_time == s->call_in) continue;
+        hf->log(mod, "%s: beacon %.1f s and %.1f s after it, now %.1f s", s->title, (double)row->call_in_time, (double)row->linger, (double)s->call_in);
+        row->call_in_time = s->call_in;
+        row->linger = s->linger;
     }
 }
 
@@ -235,6 +233,7 @@ static const uint64_t kPackages[] = {
     0xDE456F55554ABB56ull, /* Eagle Napalm Airstrike */
     0x9BC33B7058A2BD5Aull, /* Eagle 500kg Bomb */
     0x346D785D6CA13FF4ull, /* the Portable Hellbomb */
+    0x5C2E01D0C8348D54ull, /* the SEAF napalm shell */
 };
 #define PACKAGES (sizeof kPackages / sizeof kPackages[0])
 
@@ -259,11 +258,11 @@ static void HoldPackages(HfMod* mod, float dt)
 }
 
 /* ---- bombs --------------------------------------------------------------------------------------------------- */
-typedef struct Sortie { int active, next; float t; Call call; } Sortie;
+typedef struct Sortie { int active, next; Call call; } Sortie; /* the call's clock runs on in it */
 static Sortie g_sorties[8];
 typedef struct Fuse { int active; float t, at[3]; } Fuse; /* a mini-nuke lying in the ground */
 static Fuse g_fuses[8];
-static struct { int on, strike; float t, expected, at[3], dir[3]; } g_check[STRIKE_COUNT]; /* where a call's first bomb is due, for the log */
+static struct { int on, strike; float t, expected, at[3]; } g_check[STRIKE_COUNT]; /* where a call's first bomb is due, for the log */
 
 void StrikesClear(void)
 {
@@ -293,29 +292,62 @@ static float Scatter(uint32_t seed, uint32_t n)
     return (float)(h & 0xFFFFu) / 32767.5f - 1.0f;
 }
 
-/* 0: packages are still loading, so this bomb is tried again. */
+/* Where and when one bomb of a call leaves the aircraft and lands. The columns come right, middle, left. */
+void BombFall(const Call* c, int n, Fall* out)
+{
+    const Strike* s = &g_strikes[c->strike];
+    float i = (float)n, jitter = s->side > 0.0f ? 1.0f : 0.0f;
+    float along = s->near + i * s->row + jitter * Scatter(c->seed, (uint32_t)n);
+    float right = s->side * (float)(1 - n % 3) + jitter * Scatter(c->seed, (uint32_t)n + 100u);
+    out->release = s->release + i * s->release_step;
+    out->land = s->land + i * s->land_step;
+    float bay = s->speed * (out->release - s->over);
+    for (int k = 0; k < 2; k++)
+    {
+        const float h[2] = {c->hx, c->hy}, side[2] = {c->hy, -c->hx};
+        out->to[k] = c->beacon[k] + along * h[k] + right * side[k];
+        out->from[k] = c->beacon[k] + bay * h[k];
+    }
+    out->to[2] = c->beacon[2];
+    out->from[2] = c->beacon[2] + s->height;
+}
+
+/* Works out how to fire a bomb's damage down its line: from where, which way, and how long it takes. 0: no arc. */
+static int FireLine(uint32_t strike, const Fall* f, float from[3], float dir[3], float* seconds)
+{
+    float part = FIRE_HEIGHT / (f->from[2] - f->to[2]), arc[2];
+    for (int k = 0; k < 3; k++) from[k] = f->to[k] + (f->from[k] - f->to[k]) * part;
+    float fx = f->to[0] - from[0], fy = f->to[1] - from[1], flat = sqrtf(fx * fx + fy * fy);
+    int ok = ArcAim(&kRounds[strike], flat, FIRE_HEIGHT, arc, seconds);
+    if (flat < 0.01f) flat = 0.01f;
+    dir[0] = fx / flat * arc[0];
+    dir[1] = fy / flat * arc[0];
+    dir[2] = arc[1];
+    return ok;
+}
+
+/* 0: it is not time for this bomb yet, or packages are still loading and it is tried again. */
 static int DropBomb(HfMod* mod, const Sortie* s)
 {
     const HfApi* hf = HF_API(mod);
-    const Call* c = &s->call;
-    const Strike* st = &g_strikes[c->strike];
-    float along = (float)s->next * st->spacing, across = st->scatter * Scatter(c->seed, (uint32_t)s->next);
-    float at[3] = {c->beacon[0] + along * c->hx - across * c->hy, c->beacon[1] + along * c->hy + across * c->hx, c->beacon[2]};
-    /* It leaves the bay, on the aircraft's line; only its aim goes to the side. */
-    float from[3] = {c->beacon[0] + (along - st->lead) * c->hx, c->beacon[1] + (along - st->lead) * c->hy, c->beacon[2] + DROP_HEIGHT};
-    float fx = at[0] - from[0], fy = at[1] - from[1], flat = sqrtf(fx * fx + fy * fy), arc[2], seconds = 0.0f;
-    if (!ArcAim(&kRounds[c->strike], flat, DROP_HEIGHT, arc, &seconds)) hf->log(mod, "%s: bomb %d has no arc to its target", st->title, s->next);
-    float dir[3] = {fx / flat * arc[0], fy / flat * arc[0], arc[1]};
+    const Strike* st = &g_strikes[s->call.strike];
+    Fall f;
+    float from[3], dir[3], seconds = 0.0f;
+    BombFall(&s->call, s->next, &f);
+    if (s->call.clock < f.land - 1.0f) return 0; /* the arc is only worked out when it may be needed */
+    int ok = FireLine(s->call.strike, &f, from, dir, &seconds);
+    if (s->call.clock < f.land - seconds) return 0;
+    if (!ok) hf->log(mod, "%s: bomb %d has no arc to its target", st->title, s->next);
     int r = hf->spawn_projectile(mod, st->bomb, from, dir);
     if (r == HF_ACT_WAITING) return 0;
     if (s->next == 0)
     {
-        g_check[c->strike].on = 1;
-        g_check[c->strike].t = 0.0f;
-        g_check[c->strike].expected = seconds;
-        memcpy(g_check[c->strike].at, at, sizeof at);
-        memcpy(g_check[c->strike].dir, dir, sizeof dir);
-        hf->log(mod, "%s: first bomb answered %d, due at %.1f %.1f %.1f in %.2f s", st->title, r, (double)at[0], (double)at[1], (double)at[2], (double)seconds);
+        g_check[s->call.strike].on = 1;
+        g_check[s->call.strike].t = 0.0f;
+        g_check[s->call.strike].expected = seconds;
+        memcpy(g_check[s->call.strike].at, f.to, sizeof f.to);
+        hf->log(mod, "%s: first bomb answered %d, due at %.1f %.1f %.1f in %.2f s, clock %.2f", st->title, r, (double)f.to[0], (double)f.to[1],
+                (double)f.to[2], (double)seconds, (double)s->call.clock);
     }
     if (r == 0) hf->log(mod, "%s: bomb %d refused: %s", st->title, s->next, hf->last_log(mod));
     return 1;
@@ -336,14 +368,13 @@ static int Detonate(HfMod* mod, const float at[3])
 static void LightFuse(HfMod* mod, const float at[3])
 {
     static const float down[3] = {0.0f, 0.0f, -1.0f};
-    const float* dir = g_check[STRIKE_NUKE].dir;
     for (size_t i = 0; IsHost(mod) && i < sizeof g_fuses / sizeof g_fuses[0]; i++)
     {
         if (g_fuses[i].active) continue;
         g_fuses[i] = (Fuse){1, NUKE_FUSE, {at[0], at[1], at[2]}};
         break;
     }
-    BombLies(mod, at, dir[2] < 0.0f ? dir : down, NUKE_FUSE);
+    BombLies(mod, at, down, NUKE_FUSE);
 }
 
 /* An explosion was asked for: the mini-nuke's impact lights its fuse, and a call's first bomb is checked against its aim. */
@@ -359,6 +390,7 @@ void StrikesExplosion(HfMod* mod, const HfExplosionEvent* e)
                              (double)g_check[i].expected, (double)(e->position[0] - g_check[i].at[0]), (double)(e->position[1] - g_check[i].at[1]),
                              (double)(e->position[2] - g_check[i].at[2]));
         }
+        BombLanded(mod, (uint32_t)i, e->position);
         if (i == STRIKE_NUKE) LightFuse(mod, e->position);
     }
 }
@@ -386,14 +418,10 @@ void StrikesTick(HfMod* mod, float dt)
         Sortie* s = &g_sorties[i];
         if (!s->active) continue;
         const Strike* st = &g_strikes[s->call.strike];
-        s->t += dt;
-        while (s->next < st->bombs && s->t >= ARRIVE_SECONDS + (float)s->next * st->interval)
-        {
-            if (!DropBomb(mod, s)) break;
-            s->next++;
-        }
+        s->call.clock += dt;
+        while (s->next < st->bombs && DropBomb(mod, s)) s->next++;
         if (s->next >= st->bombs) s->active = 0;
-        else if (s->t > ARRIVE_SECONDS + 30.0f)
+        else if (s->call.clock > 30.0f)
         {
             HF_API(mod)->log(mod, "%s: given up after 30 s, its packages never loaded", st->title);
             s->active = 0;

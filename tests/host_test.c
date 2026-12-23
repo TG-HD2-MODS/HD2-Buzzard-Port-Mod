@@ -26,9 +26,14 @@ static HfStratagemSettings eagle_rearm;
 static HfClock game_clock;
 static uint8_t* history, * user_object;
 static HfMotionManager motion;
-static uint8_t descriptor[0x20];
-static void* descriptors[1] = {descriptor};
-static uint8_t position[0xA4];
+static uint8_t descriptor[2][0x20];
+static void* descriptors[2] = {descriptor[0], descriptor[1]}; /* the thrower and a beacon ball */
+static HfStratagemBallManager balls;
+static uint8_t ball_record[40];
+static void* ball_descriptors[1] = {descriptor[1]};
+static HfFn_UseListStratagem use_list;
+static int hidden, used, landed_drawn;
+static uint8_t position[2 * 0xA4];
 static int shots, blasts, waiting, units, destroyed;
 static float shot_from[256][3], shot_dir[256][3], shot_time[256], now_s, nuke_at;
 static uint32_t shot_type[256];
@@ -51,7 +56,18 @@ static uint64_t Hash(const char* n) { return hf_wwise_id(n); }
 static int Load(HfMod* m, uint64_t p) { (void)m; (void)p; return HF_PACKAGE_RESIDENT; }
 static void Session(HfMod* m, HfSession* s) { (void)m; s->role = role; }
 static int Send(HfMod* m, uint64_t to, const void* d, uint32_t n) { (void)m; (void)to; CHECK(n == sizeof last_sent); memcpy(&last_sent, d, n); sent++; return 0; }
-static int Read(uintptr_t a, void* b, size_t n) { if (a == 0) return 1; memcpy(b, (void*)a, n); return 0; }
+static uint32_t Create(void* w, uint64_t p, const float pose[16]);
+static void Link(void* w, uint32_t id, uint32_t u, int32_t n, const float pose[16], uint32_t o, uint8_t f);
+static int Read(uintptr_t a, void* b, size_t n)
+{
+    static const uint8_t create[] = {0x48, 0x8b, 0x89, 0x88, 0x08, 0x23, 0x00, 0x48, 0x8b, 0x01, 0x48, 0xff, 0x60, 0x08, 0};
+    static const uint8_t link[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x40};
+    if (a == 0) return 1;
+    if (a == (uintptr_t)Create) { memcpy(b, create, n); return 0; }
+    if (a == (uintptr_t)Link) { memcpy(b, link, n); return 0; }
+    memcpy(b, (void*)a, n);
+    return 0;
+}
 static uintptr_t Base(const char* m, size_t* n) { (void)m; *n = 0; return (uintptr_t)game; }
 static int Shoot(HfMod* m, uint32_t t, const float p[3], const float d[3])
 {
@@ -73,9 +89,9 @@ static int Blast(HfMod* m, uint32_t t, const float p[3])
 static void* World(void) { return game; }
 static uint8_t Can(uint64_t t, uint64_t n) { (void)t; (void)n; return 1; }
 typedef struct Object { uint32_t head[4]; uint64_t resource; int alive; float pose[16]; } Object;
-static Object objects[256];
+static Object objects[1024];
 static uint32_t n_objects;
-static int playing, posts, falls, landings;
+static int playing, posts, falls, landings, incoming, stops;
 static HfGame game_object;
 static HfWwiseApi wwise;
 static Object* Of(uint32_t h) { return h >= 1 && h <= n_objects && objects[h - 1].alive ? &objects[h - 1] : NULL; }
@@ -106,6 +122,8 @@ static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
     (void)w; (void)f;
     CHECK(o != NULL && ((Object*)o)->alive && ((Object*)o)->pose[12] > 0.9f);
     if (event == SOUND_NUKE_FALLING) falls++;
+    else if (event == SOUND_NAPALM_INCOMING) incoming++;
+    else if (event == SOUND_NAPALM_STOP) stops++;
     else if (event == SOUND_NUKE_LANDED) { landings++; CHECK(landings <= falls); }
     else playing += event == SOUND_FLYBY_START ? 1 : event == SOUND_FLYBY_STOP ? -1 : 100;
     return (uint64_t)++posts;
@@ -115,6 +133,30 @@ static void* SourceObject(void* w, uint32_t s) { (void)w; return Of(s); }
 static void Pose(uint32_t h, int32_t n, const float* p) { (void)n; CHECK(Of(h) != NULL); memcpy(Of(h)->pose, p, 64); }
 static void Update(void* w, void* u) { (void)w; (void)u; }
 static void Destroy(void* w, const uint32_t* u, uint32_t n) { (void)w; for (uint32_t i = 0; i < n; i++) { CHECK(Of(u[i]) != NULL); Of(u[i])->alive = 0; destroyed++; } }
+static uint32_t Find(HfMod* m, const HfEntityQuery* q, HfFoundEntity* out, uint32_t n)
+{
+    (void)m;
+    CHECK(q->size == sizeof *q && q->radius > 0 && n >= 2 && q->resource == 0x4D1C334D294DFA97ull);
+    if (hidden) return 0;
+    /* another Helldiver stands nearer to the beacon than the thrower */
+    out[0] = (HfFoundEntity){.entity = 91, .position = {q->centre[0] + 1.0f, q->centre[1], q->centre[2]}};
+    out[1] = (HfFoundEntity){.entity = 77};
+    memcpy(out[1].position, position, 12);
+    return 2;
+}
+static void GameUse(uint64_t a, uint64_t p, const uint32_t* u, const float* w, uint8_t f) { (void)a; (void)p; (void)u; (void)w; (void)f; used++; }
+static int Hook(HfMod* m, const char* n, void* detour, void** original, int32_t p)
+{
+    (void)m; (void)p;
+    CHECK(!strcmp(n, "UseListStratagem"));
+    use_list = (HfFn_UseListStratagem)detour; *original = (void*)GameUse;
+    return 0;
+}
+/* the engine's particle calls, behind code that reads as the known one */
+static uint64_t world_table[0x400 / 8], * engine_api[4] = {NULL, world_table};
+static int glows, linked;
+static uint32_t Create(void* w, uint64_t p, const float pose[16]) { (void)w; CHECK(p == Hash(ENGINE_GLOW) && pose[15] == 1.0f); return 900u + (uint32_t)++glows; }
+static void Link(void* w, uint32_t id, uint32_t u, int32_t n, const float pose[16], uint32_t o, uint8_t f) { (void)w; (void)n; (void)f; CHECK(id > 900 && Of(u) != NULL && pose[15] == 1.0f && o == 0); linked++; }
 static uintptr_t Function(HfMod* m, const char* n)
 {
     (void)m;
@@ -127,6 +169,10 @@ static uintptr_t Global(HfMod* m, const char* n)
 {
     (void)m;
     static void* cell[8];
+    static void* ball_cell = &balls;
+    static void* engine_cell = engine_api;
+    if (!strcmp(n, "EngineApi")) return (uintptr_t)&engine_cell;
+    if (!strcmp(n, "StratagemBallManager")) return (uintptr_t)&ball_cell;
     void* o = !strcmp(n, "Clock") ? (void*)&game_clock : !strcmp(n, "PlayerHistory") ? history : !strcmp(n, "LocalUser") ? user_object
         : !strcmp(n, "MotionManager") ? (void*)&motion : !strcmp(n, "WwiseApi") ? (void*)&wwise : !strcmp(n, "Game") ? (void*)&game_object : NULL;
     int i = n[0] == 'C' ? 0 : n[0] == 'P' ? 1 : n[0] == 'L' ? 2 : n[0] == 'M' ? 3 : n[0] == 'W' ? 4 : 5;
@@ -136,6 +182,8 @@ static uintptr_t Global(HfMod* m, const char* n)
 
 /* a bomb lands when its arc says, and the game asks for its impact explosion */
 static struct { int on; float at_s, p[3]; uint32_t type; } landing[256];
+static struct { int on; float at_s; HfStratagemEvent e; } ending[8]; /* beacons counting down */
+static float most_y, least_y; /* the aircraft's way */
 static void Run(float seconds)
 {
     static int seen;
@@ -144,22 +192,33 @@ static void Run(float seconds)
         now_s += 1.0f / 60.0f;
         game_clock.now += 16667;
         tick(MOD, 1.0f / 60.0f, NULL);
+        for (int i = 0; i < 8; i++)
+            if (ending[i].on && now_s >= ending[i].at_s) { ending[i].on = 0; listeners[HF_ON_STRATAGEM](MOD, &ending[i].e.info, NULL); }
+        for (uint32_t i = 0; i < n_objects; i++)
+            if (objects[i].alive && objects[i].resource == Hash(AIRCRAFT_UNIT) && objects[i].pose[12] == 1.0f)
+            {
+                if (objects[i].pose[10] > most_y) most_y = objects[i].pose[10];
+                if (objects[i].pose[10] < least_y) least_y = objects[i].pose[10];
+            }
         for (; seen < shots; seen++)
         {
             int nuke = shot_type[seen] == g_strikes[STRIKE_NUKE].bomb;
             float flat = sqrtf(shot_dir[seen][0] * shot_dir[seen][0] + shot_dir[seen][1] * shot_dir[seen][1]), s;
             Round r = nuke ? (Round){500, 5, 0.5f, 50, 500} : (Round){1000, 1, 0.5f, 25, 500};
-            float x = ArcFall(&r, flat, shot_dir[seen][2], DROP_HEIGHT, &s);
+            float x = ArcFall(&r, flat, shot_dir[seen][2], 100.0f, &s);
             landing[seen].on = 1;
             landing[seen].at_s = now_s + s;
             landing[seen].type = nuke ? g_strikes[STRIKE_NUKE].impact : g_strikes[STRIKE_NAPALM].impact;
             for (int k = 0; k < 2; k++) landing[seen].p[k] = shot_from[seen][k] + shot_dir[seen][k] / flat * x;
-            landing[seen].p[2] = shot_from[seen][2] - DROP_HEIGHT;
+            landing[seen].p[2] = shot_from[seen][2] - 100.0f;
         }
         for (int i = 0; i < shots; i++)
         {
             if (!landing[i].on || landing[i].at_s > now_s) continue;
             landing[i].on = 0;
+            for (uint32_t k = 0; k < n_objects; k++) /* the drawn bomb is there when its blast is */
+                if (objects[k].alive && objects[k].resource == BOMB_UNIT && hypotf(objects[k].pose[9] - landing[i].p[0], objects[k].pose[10] - landing[i].p[1]) < 8.0f
+                    && fabsf(objects[k].pose[11] - landing[i].p[2]) < 9.0f) { landed_drawn++; break; }
             HfExplosionEvent e = {{sizeof e, HF_ON_EXPLOSION, 0}};
             e.type = landing[i].type;
             memcpy(e.position, landing[i].p, 12);
@@ -172,11 +231,28 @@ static uint8_t* Slot(int i) { return history + 0x1C0 + i * 0x30; }
 #define SLOT_USES(i) (*(uint32_t*)(Slot(i) + 4))
 #define SLOT_END(i) (*(uint64_t*)(Slot(i) + 0x18))
 #define SLOTS (*(uint32_t*)(history + 0x7C0))
+static int missed; /* the start of a call is not seen */
+/* The beacon is down: the game counts the use a second in, and the countdown ends when the row says. */
 static void Throw(uint32_t strike, float x, float y, float z)
 {
-    if (strike < STRIKE_COUNT) for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == g_strikes[strike].type) SLOT_USES(i)--;
-    HfStratagemEvent e = {{sizeof e, HF_ON_STRATAGEM, 0}, g_strikes[strike].type, 0, {x, y, z}};
-    listeners[HF_ON_STRATAGEM](MOD, &e.info, NULL);
+    for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == g_strikes[strike].type) SLOT_USES(i)--;
+    const float at[3] = {x, y, z};
+    const uint32_t use[3] = {g_strikes[strike].type, 0, 55};
+    int before = used;
+    if (!missed)
+    {
+        use_list(0, 1234, use, at, 1);
+        use_list(0, 9999, use, at, 1); /* another player's: his own machine tells of it */
+        CHECK(used == before + 2);
+    }
+    for (int i = 0; i < 8; i++)
+    {
+        if (ending[i].on) continue;
+        ending[i].on = 1;
+        ending[i].at_s = now_s + g_strikes[strike].call_in - 0.95f;
+        ending[i].e = (HfStratagemEvent){{sizeof(HfStratagemEvent), HF_ON_STRATAGEM, 0}, g_strikes[strike].type, 0, {x, y, z}};
+        break;
+    }
 }
 
 int main(void)
@@ -190,14 +266,16 @@ int main(void)
     api.add_explosion = AddBlast; api.add_projectile = AddShot; api.add_stratagem = AddStrat; api.add_stratagem_category = AddCategory;
     api.damage_row = DamageRow; api.explosion_row = BlastRow; api.projectile_row = ShotRow; api.stratagem_row = StratRow; api.resource_hash = Hash;
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
-    api.spawn_explosion = Blast; api.function = Function; api.global = Global;
+    api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global;
     eagle_rearm.type = HF_STRATAGEM_EAGLE_REARM; eagle_rearm.delivery = 7; eagle_rearm.cooldown = 150.0f; eagle_rearm.uses = 0xFFFFFFFFu;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_REARM * 8) = &eagle_rearm;
     ((HfLocalUser*)user_object)->peer = 1234;
     ((HfPlayerHistory*)history)->count = 1;
     *(uint64_t*)history = 1234;
-    motion.count = 1; motion.descriptors = descriptors; motion.positions = position;
-    *(uint32_t*)(descriptor + 8) = 77; descriptor[0x14] = 1;
+    world_table[0x278 / 8] = (uintptr_t)Create; world_table[0x338 / 8] = (uintptr_t)Link;
+    motion.count = 2; motion.descriptors = descriptors; motion.positions = position;
+    *(uint32_t*)(descriptor[0] + 8) = 77; descriptor[0][0x14] = 1; *(uint32_t*)(descriptor[1] + 8) = 78; descriptor[1][0x14] = 1;
+    balls.records = ball_record; *(void**)((uint8_t*)&balls + 0x48) = ball_descriptors;
     ((float*)position)[0] = 100.0f; ((float*)position)[1] = 50.0f; ((float*)position)[2] = 10.0f;
     game_clock.now = 5000000;
     wwise.post = (void*)Post; wwise.unit_source = (void*)Source; wwise.source_object = (void*)SourceObject;
@@ -211,34 +289,42 @@ int main(void)
     SLOT_TYPE(0) = 30; SLOT_USES(0) = 4;
     SLOT_TYPE(1) = g_strikes[0].type; SLOT_USES(1) = g_strikes[0].uses;
     SLOT_TYPE(2) = g_strikes[1].type; SLOT_USES(2) = g_strikes[1].uses;
-    HfPlayerEvent player = {{sizeof player, HF_ON_PLAYER_SPAWN, 0}, 1234, 77, 1};
-    listeners[HF_ON_PLAYER_SPAWN](MOD, &player.info, NULL);
+    HfWeaponEvent holds = {{sizeof holds, HF_ON_WEAPON, 0}, .avatar = 77};
+    listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
     Run(1);
-    CHECK(strat[0].call_in_time == 7.0f && strat[1].call_in_time == 8.0f && strat[2].delivery == 7 && strat[2].type == 152 && strat[2].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
+    CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[2].delivery == 7 && strat[2].type == 152 && strat[2].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
     CHECK(SLOTS == 3);
 
-    puts("-- napalm: 25 bombs straight ahead of the thrower, in a line from the beacon");
+    puts("-- napalm: 25 bombs in three columns, the aircraft from behind the thrower");
     float began = now_s;
     waiting = 3;
-    Throw(STRIKE_NAPALM, 100.0f, 90.0f, 810.0f);
-    Run(8);
-    CHECK(shots == 25 && fabsf(shot_time[0] - began - 3.0f) < 0.12f && fabsf(shot_time[24] - shot_time[0] - 24 * 0.09f) < 0.12f);
+    most_y = -1e9f; least_y = 1e9f;
+    Throw(STRIKE_NAPALM, 100.0f, 110.0f, 810.0f);
+    Run(21);
+    CHECK(least_y < 50.0f - 700.0f && most_y > 110.0f + 900.0f); /* he stands at 100 50 and throws along +y */
+    printf("  drawn bombs at their blast: %d of 25\n", landed_drawn);
+    CHECK(shots == 25 && landed_drawn == 25);
     for (int i = 0; i < shots; i++)
-        CHECK(fabsf(landing[i].p[1] - (90.0f + 6.0f * (float)i)) < 1.0f && fabsf(landing[i].p[0] - 100.0f) < 6.6f && fabsf(landing[i].p[2] - 10.0f) < 0.1f);
+    {
+        CHECK(fabsf(landing[i].p[1] - (100.0f + 1.46f * (float)i)) < 1.6f && fabsf(landing[i].p[0] - (100.0f + 14.0f * (float)(1 - i % 3))) < 1.6f);
+        CHECK(fabsf(landing[i].p[2] - 10.0f) < 0.1f && fabsf(landing[i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
+    }
     CHECK(SLOTS == 4 && SLOT_TYPE(3) == 152 && SLOT_USES(3) == 0xFFFFFFFFu && SLOT_END(3) == 0);
+    CHECK(incoming == 1 && stops == 1 && units == 29 && destroyed == 29 && playing == 0 && glows == 4 && linked == 4); /* the aircraft, two guns, 25 bombs and the unit their sound comes from */
 
-    puts("-- mini-nuke: its impact, two seconds, its blast");
+    puts("-- mini-nuke: down on the beacon, then its blast as the countdown ends");
     began = now_s;
+    landed_drawn = 0;
     Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
-    Run(9);
-    CHECK(shots == 26 && fabsf(landing[25].p[0] - 60.0f) < 1.0f && fabsf(landing[25].p[1] - 50.0f) < 1.0f && blasts == 1);
-    CHECK(fabsf(nuke_at - began - 5.5f) < 0.2f);
-    CHECK(units == 8 && destroyed == 8 && posts == 6 && falls == 1 && landings == 1 && playing == 0);
-    /* two aircraft with two guns each, the bomb in the ground and the one its sounds come from */
+    Run(16);
+    CHECK(shots == 26 && fabsf(landing[25].p[0] - 60.0f) < 1.0f && fabsf(landing[25].p[1] - 50.0f) < 1.0f && blasts == 1 && landed_drawn == 1);
+    CHECK(fabsf(nuke_at - began - 9.05f) < 0.1f);
+    CHECK(units == 35 && destroyed == 35 && posts == 8 && falls == 1 && landings == 1 && playing == 0);
+    /* the aircraft, two guns, the falling bomb, the one in the ground and the one its sounds come from */
 
     puts("-- the last strike used: it rearms by itself");
-    while (SLOT_USES(1) > 0) { Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f); Run(7); }
-    while (SLOT_USES(2) > 0) { Throw(STRIKE_NAPALM, 100.0f, 50.2f, 10.0f); Run(6); }
+    while (SLOT_USES(1) > 0) { Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f); Run(16); }
+    while (SLOT_USES(2) > 0) { Throw(STRIKE_NAPALM, 100.0f, 90.0f, 10.0f); Run(21); }
     Run(3);
     uint64_t end = SLOT_END(1);
     CHECK(end > game_clock.now + 200000000ull && SLOT_END(2) == end && SLOT_END(3) == end && SLOT_END(0) == 0);
@@ -249,7 +335,7 @@ int main(void)
     puts("-- called early");
     int before = blasts;
     Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
-    Run(7);
+    Run(16);
     CHECK(blasts == before + 1 && SLOTS == 4);
     SLOT_END(3) = game_clock.now + 300000000ull;
     Run(1);
@@ -260,8 +346,8 @@ int main(void)
     before = shots;
     int blasts_before = blasts;
     Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
-    Run(8);
-    CHECK(sent == 1 && shots == before);
+    Run(16);
+    CHECK(sent == 1 && shots == before && last_sent.hx < -0.99f);
     HfExplosionEvent hit = {{sizeof hit, HF_ON_EXPLOSION, 0}};
     hit.type = g_strikes[STRIKE_NUKE].impact;
     listeners[HF_ON_EXPLOSION](MOD, &hit.info, NULL); /* the host's bomb lands in this world too; Blast() refuses a joiner */
@@ -272,19 +358,40 @@ int main(void)
     HfMessageEvent m = {{sizeof m, HF_ON_MESSAGE, 0}, 5, sizeof(Call), {0}};
     memcpy(m.data, &last_sent, sizeof last_sent);
     listeners[HF_ON_MESSAGE](MOD, &m.info, NULL);
-    Run(8);
+    Run(16);
     CHECK(shots == before + 1 && blasts == blasts_before + 1);
     m.data[0] = 9;
     listeners[HF_ON_MESSAGE](MOD, &m.info, NULL);
     CHECK(shots == before + 1);
 
+    puts("-- the use names the thrower's place: the ball says where the beacon is");
+    before = shots;
+    balls.count = 1;
+    *(uint32_t*)(ball_record + 8) = g_strikes[STRIKE_NUKE].type; *(uint64_t*)(ball_record + 0x10) = 1234;
+    float* ball = (float*)(position + 0xA4);
+    ball[0] = 100.0f; ball[1] = 20.0f; ball[2] = 9.0f;
+    Throw(STRIKE_NUKE, 100.0f, 50.0f, 10.0f);
+    Run(16);
+    CHECK(shots == before + 1 && fabsf(landing[before].p[0] - 100.0f) < 1.0f && fabsf(landing[before].p[1] - 20.0f) < 1.0f);
+    balls.count = 0;
+
+    puts("-- the use is not seen, and nobody is found near the beacon: late, but it comes");
+    before = shots;
+    missed = hidden = 1;
+    most_y = -1e9f; least_y = 1e9f;
+    Throw(STRIKE_NUKE, 100.0f, 80.0f, 10.0f);
+    Run(27);
+    CHECK(shots == before + 1 && fabsf(landing[before].p[1] - 80.0f) < 1.0f && least_y < -900.0f);
+    missed = hidden = 0;
+
     puts("-- the mission ends in the middle of a strike");
     Throw(STRIKE_NAPALM, 100.0f, 90.0f, 10.0f);
-    Run(3.5f);
+    Run(10.0f);
     before = shots;
     HfStateEvent over = {{sizeof over, HF_ON_MISSION_END, 0}};
     listeners[HF_ON_MISSION_END](MOD, &over.info, NULL);
     CHECK(playing == 0 && units == destroyed);
+    memset(ending, 0, sizeof ending);
     Run(5);
     CHECK(shots == before);
     printf("%s\n", bad ? "FAILED" : "ok");

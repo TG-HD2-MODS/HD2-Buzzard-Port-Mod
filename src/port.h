@@ -12,7 +12,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 1
+#define PORT_BUILD 2
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -20,10 +20,10 @@
 #define SHIP_UPGRADES 0
 #endif
 
-#define DROP_HEIGHT 180.0f   /* metres above the beacon a bomb leaves the aircraft at */
+/* Every time below is on the call's own clock, in seconds: 0 is the moment the beacon's countdown ends. */
+#define GONE_AFTER 1000.0f   /* metres past the beacon it is taken away at */
 #define BAY_DROP 1.0f        /* metres from the aircraft's origin down to where a bomb is let go */
-#define ARRIVE_SECONDS 3.0f  /* the aircraft's flight in. The game tells the mod of a call as its countdown ends, so the
-                              * countdown is this much shorter than the call-in time and the first bomb is on time */
+#define MAX_BOMBS 25
 
 typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_COUNT } StrikeId;
 
@@ -32,11 +32,14 @@ typedef struct Strike
     const char* title;
     uint32_t uses;       /* per rearm */
     float cooldown, call_in;
+    float linger;        /* seconds the beacon stays after its countdown */
+    float height, speed; /* the aircraft's, metres above the beacon and metres per second */
+    float over;          /* when it is right above the beacon */
     int bombs;
-    float spacing, interval; /* metres and seconds between two bombs */
-    float scatter;       /* metres a bomb may land to either side of the line */
-    float lead;          /* metres before its target a bomb leaves the aircraft */
-    float linger;        /* seconds the beacon stays after the last bomb */
+    float release, release_step; /* when the first bomb leaves the aircraft, and the time between two */
+    float land, land_step;       /* when the first bomb lands, and the time between two */
+    float near, row;     /* metres past the beacon the first bomb lands at, and between two along the line */
+    float side;          /* metres between the three columns the bombs fall in */
     uint32_t type, bomb, impact, blast; /* the game's numbers for this mod's rows, filled in at start */
 } Strike;
 extern Strike g_strikes[STRIKE_COUNT];
@@ -45,8 +48,12 @@ extern Strike g_strikes[STRIKE_COUNT];
 typedef struct Call
 {
     uint32_t strike, seed;
-    float beacon[3], hx, hy; /* hx, hy: the unit direction of the line, away from the thrower */
+    float beacon[3], hx, hy; /* hx, hy: the unit direction of the flight, from the thrower to the beacon */
+    float clock;             /* what the call's clock says as this is sent */
 } Call;
+
+/* One bomb of a call: a straight line at an even speed from the aircraft to where it lands. */
+typedef struct Fall { float from[3], to[3], release, land; } Fall;
 
 /* arc.c */
 typedef struct Round { float speed, gravity, drag, calibre, mass; } Round; /* m/s, times 9.82, -, mm, g */
@@ -60,13 +67,14 @@ void StrikesTick(HfMod* mod, float dt);
 void StrikesStart(HfMod* mod, const Call* call);
 void StrikesExplosion(HfMod* mod, const HfExplosionEvent* e);
 void StrikesClear(void);
-float StrikeSpeed(const Strike* s); /* the aircraft's, over its line */
+void BombFall(const Call* call, int n, Fall* out);
 
 /* bomber.c */
 void BomberStart(HfMod* mod, const Call* call);
 void BomberTick(HfMod* mod, float dt);
 void BomberClear(HfMod* mod);
 void BombLies(HfMod* mod, const float at[3], const float dir[3], float seconds);
+void BombLanded(HfMod* mod, uint32_t strike, const float at[3]);
 
 /* rearm.c */
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading);
@@ -75,6 +83,4 @@ int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */
 void RearmClear(void);
 
 /* main.c */
-extern uint32_t g_self; /* this player's entity, 0 while not known */
 int IsHost(HfMod* mod);
-int EntityPosition(HfMod* mod, uint32_t entity, float out[3]);

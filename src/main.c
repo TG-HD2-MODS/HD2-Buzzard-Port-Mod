@@ -1,8 +1,23 @@
 /* The mod's start, its events and its tick, and what is sent between players. */
 #include "port.h"
 
-uint32_t g_self;
-static float g_hx, g_hy = 1.0f; /* the direction of the last throw that had one */
+#define HELLDIVER 0x4D1C334D294DFA97ull /* the entity type of a player's body */
+#define HELLPOD_BLAST 113u
+#define AFTER_START 0.95f  /* seconds of the countdown gone when the game counts the use. The next call uses what the last one showed */
+#define NEAR_SELF 3.0f     /* metres: a use this close to the thrower may be the thrower's place and not the beacon's */
+#define NOT_EARLY (-9.0f)  /* the clock a call starts at when its beginning was missed: late, but whole */
+
+static uint32_t g_body, g_dropped; /* this player's Helldiver: from what it holds, and from the hellpod it came in */
+static float g_hx, g_hy = 1.0f;    /* the direction of the last throw that had one */
+static float g_after = AFTER_START;
+
+/* A strike's use as the game counts it, kept for the tick; and a call that has begun, until its countdown is seen to end. */
+typedef struct Use { uint32_t strike, player; float where[3]; } Use;
+static Use g_uses[8];
+static uint32_t g_use_count;
+typedef struct Begun { int on; float t, beacon[3]; } Begun;
+static Begun g_begun[STRIKE_COUNT][4];
+static HfFn_UseListStratagem g_use_list;
 
 /* Solo, or the lobby's host: the only machine that may fire bombs and set off blasts. */
 int IsHost(HfMod* mod)
@@ -13,7 +28,7 @@ int IsHost(HfMod* mod)
 }
 
 /* Where an entity stands, from the motion manager. 0: not found. */
-int EntityPosition(HfMod* mod, uint32_t entity, float out[3])
+static int EntityPosition(HfMod* mod, uint32_t entity, float out[3])
 {
     HfMotionManager* m = hf_global_MotionManager(mod);
     if (entity == 0 || m == NULL || m->descriptors == NULL || m->positions == NULL || m->count > 200000) return 0;
@@ -27,10 +42,48 @@ int EntityPosition(HfMod* mod, uint32_t entity, float out[3])
     return 0;
 }
 
-static void OnPlayer(HfMod* mod, const HfPlayerEvent* e, void* user)
+static float Apart(const float a[3], const float b[3]) { return hypotf(a[0] - b[0], a[1] - b[1]); }
+
+/* Where the thrower stands. Every Helldiver near the beacon is asked for; the one that is this player's counts, or the only
+ * one, or the nearest. What was used, or NULL for nobody. */
+static const char* FindThrower(HfMod* mod, const float beacon[3], float out[3])
 {
-    (void)mod; (void)user;
-    if (e->local && e->entity != 0) g_self = e->entity;
+    const HfApi* hf = HF_API(mod);
+    HfFoundEntity found[8];
+    uint32_t n = 0;
+    if (hf->size >= offsetof(HfApi, find_entities) + sizeof hf->find_entities && hf->find_entities != NULL)
+    {
+        HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_ANY, .centre = {beacon[0], beacon[1], beacon[2]}, .radius = 300.0f, .resource = HELLDIVER};
+        n = hf->find_entities(mod, &q, found, 8);
+    }
+    for (int pass = 0; pass < 2; pass++)
+        for (uint32_t i = 0; i < n; i++)
+        {
+            if (found[i].entity == 0 || found[i].entity != (pass == 0 ? g_body : g_dropped)) continue;
+            memcpy(out, found[i].position, 3 * sizeof(float));
+            return pass == 0 ? "by what you hold" : "by your hellpod";
+        }
+    if (EntityPosition(mod, g_body, out)) return "moving, by what you hold";
+    if (EntityPosition(mod, g_dropped, out)) return "moving, by your hellpod";
+    if (n == 0) return NULL;
+    memcpy(out, found[0].position, 3 * sizeof(float));
+    return n == 1 ? "the only Helldiver" : "the nearest Helldiver";
+}
+
+/* Where this player's beacon ball of a type is. 0: there is none. */
+static int BallPosition(HfMod* mod, uint32_t type, float out[3])
+{
+    HfStratagemBallManager* m = hf_global_StratagemBallManager(mod);
+    HfLocalUser* user = hf_global_LocalUser(mod);
+    if (m == NULL || user == NULL || m->records == NULL || m->count > 256) return 0;
+    uint8_t* const* descriptors = *(uint8_t***)((uint8_t*)m + 0x48);
+    for (uint32_t i = m->count; descriptors != NULL && i-- > 0;)
+    {
+        const uint8_t* r = (const uint8_t*)m->records + (size_t)i * 40u;
+        if (*(const uint32_t*)(r + 8) != type || *(const uint64_t*)(r + 0x10) != user->peer || descriptors[i] == NULL) continue;
+        if (EntityPosition(mod, *(const uint32_t*)(descriptors[i] + 8), out)) return 1;
+    }
+    return 0;
 }
 
 /* A call begins, on the thrower's machine or, by its message, on another. */
@@ -40,7 +93,76 @@ static void Begin(HfMod* mod, const Call* call)
     if (IsHost(mod)) StrikesStart(mod, call);
 }
 
-/* A beacon's countdown is over. Only the thrower's own machine hears of it. */
+/* This player's strike: the flight goes from behind the thrower over the beacon. */
+static void Start(HfMod* mod, uint32_t strike, const float beacon[3], float clock)
+{
+    const HfApi* hf = HF_API(mod);
+    Call call = {.strike = strike, .clock = clock};
+    float self[3] = {0};
+    memcpy(call.beacon, beacon, sizeof call.beacon);
+    call.seed = (uint32_t)(int32_t)(beacon[0] * 31.0f) ^ ((uint32_t)(int32_t)(beacon[1] * 17.0f) << 7) ^ 0x9E3779B9u;
+    const char* how = FindThrower(mod, beacon, self);
+    float far = how != NULL ? Apart(beacon, self) : 0.0f;
+    if (far > 0.5f) { g_hx = (beacon[0] - self[0]) / far; g_hy = (beacon[1] - self[1]) / far; } /* nearer than that, the last throw's direction */
+    call.hx = g_hx;
+    call.hy = g_hy;
+    hf->log(mod, "%s: beacon at %.1f %.1f %.1f, thrower at %.1f %.1f (%s), %.0f m, heading %.2f %.2f, clock %.2f", g_strikes[strike].title,
+            (double)beacon[0], (double)beacon[1], (double)beacon[2], (double)self[0], (double)self[1], how != NULL ? how : "NOT FOUND: the last heading",
+            (double)far, (double)call.hx, (double)call.hy, (double)clock);
+    Begin(mod, &call);
+    HfSession s = {sizeof s};
+    hf->session(mod, &s);
+    if (s.role != HF_SESSION_SOLO && hf->send(mod, HF_TO_ALL, &call, sizeof call) != 0) hf->log(mod, "the call was not sent: %s", hf->last_log(mod));
+}
+
+static void Grounded(float at[3]) { if (at[2] > 400.0f) at[2] -= 800.0f; } /* some deliveries give the height with 800 m added */
+
+static void TakeUses(HfMod* mod)
+{
+    const HfApi* hf = HF_API(mod);
+    for (uint32_t n = 0; n < g_use_count; n++)
+    {
+        Use* u = &g_uses[n];
+        const Strike* s = &g_strikes[u->strike];
+        float ball[3] = {0}, self[3] = {0}, beacon[3];
+        Grounded(u->where);
+        memcpy(beacon, u->where, sizeof beacon);
+        int has_ball = BallPosition(mod, s->type, ball);
+        const char* how = FindThrower(mod, u->where, self);
+        hf->log(mod, "%s: used at %.1f %.1f %.1f, ball %s at %.1f %.1f %.1f, player entity %u, body %u, hellpod's %u", s->title, (double)u->where[0],
+                (double)u->where[1], (double)u->where[2], has_ball ? "seen" : "not seen", (double)ball[0], (double)ball[1], (double)ball[2], u->player,
+                g_body, g_dropped);
+        if (how != NULL && Apart(u->where, self) < NEAR_SELF)
+        {
+            if (!has_ball) { hf->log(mod, "%s: that may be the thrower's place, so the beacon is waited for", s->title); continue; }
+            memcpy(beacon, ball, sizeof beacon);
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            Begun* b = &g_begun[u->strike][i];
+            if (b->on) continue;
+            *b = (Begun){.on = 1};
+            memcpy(b->beacon, beacon, sizeof b->beacon);
+            break;
+        }
+        Start(mod, u->strike, beacon, g_after - s->call_in);
+    }
+    g_use_count = 0;
+}
+
+static HfMod* g_mod;
+/* The game counts a use, about a second into the beacon's countdown. It is only noted here, for the tick. */
+static void OnUse(uint64_t unused, uint64_t peer, const uint32_t* use, const float* where, uint8_t flag)
+{
+    HfLocalUser* user = hf_global_LocalUser(g_mod);
+    if (use != NULL && where != NULL && (user == NULL || user->peer == peer))
+        for (uint32_t i = 0; i < STRIKE_COUNT; i++)
+            if (g_strikes[i].type != 0 && use[0] == g_strikes[i].type && g_use_count < sizeof g_uses / sizeof g_uses[0])
+                g_uses[g_use_count++] = (Use){i, use[2], {where[0], where[1], where[2]}};
+    g_use_list(unused, peer, use, where, flag);
+}
+
+/* A beacon's countdown is over: its strike began long before, unless that was missed. Only the thrower's own machine hears. */
 static void OnStratagem(HfMod* mod, const HfStratagemEvent* e, void* user)
 {
     const HfApi* hf = HF_API(mod);
@@ -49,27 +171,25 @@ static void OnStratagem(HfMod* mod, const HfStratagemEvent* e, void* user)
     for (uint32_t i = 0; i < STRIKE_COUNT; i++)
     {
         if (g_strikes[i].type == 0 || e->type != g_strikes[i].type) continue;
-        Call call = {.strike = i};
-        float self[3];
-        memcpy(call.beacon, e->position, sizeof call.beacon);
-        if (call.beacon[2] > 400.0f) call.beacon[2] -= 800.0f; /* some deliveries give the height with 800 m added */
-        call.seed = (uint32_t)(call.beacon[0] * 31.0f) ^ ((uint32_t)(call.beacon[1] * 17.0f) << 7) ^ 0x9E3779B9u;
-        int found = EntityPosition(mod, g_self, self) || EntityPosition(mod, e->thrower, self);
-        if (found)
-        {
-            float dx = call.beacon[0] - self[0], dy = call.beacon[1] - self[1], far = sqrtf(dx * dx + dy * dy);
-            if (far > 0.5f) { g_hx = dx / far; g_hy = dy / far; } /* nearer than that, the last throw's direction */
-        }
-        call.hx = g_hx;
-        call.hy = g_hy;
-        hf->log(mod, "%s: beacon at %.1f %.1f %.1f, heading %.2f %.2f%s", g_strikes[i].title, (double)call.beacon[0], (double)call.beacon[1],
-                (double)call.beacon[2], (double)call.hx, (double)call.hy, found ? "" : " (the thrower was not found: the last heading)");
-        Begin(mod, &call);
-        HfSession s = {sizeof s};
-        hf->session(mod, &s);
-        if (s.role != HF_SESSION_SOLO && hf->send(mod, HF_TO_ALL, &call, sizeof call) != 0) hf->log(mod, "the call was not sent: %s", hf->last_log(mod));
+        float beacon[3];
+        Begun* first = NULL;
+        memcpy(beacon, e->position, sizeof beacon);
+        Grounded(beacon);
+        for (int k = 0; k < 4; k++) if (g_begun[i][k].on && (first == NULL || g_begun[i][k].t > first->t)) first = &g_begun[i][k];
+        if (first == NULL) { hf->log(mod, "%s: its beginning was missed", g_strikes[i].title); Start(mod, i, beacon, NOT_EARLY); return; }
+        float after = g_strikes[i].call_in - first->t;
+        hf->log(mod, "%s: the countdown ended %.2f s after the use, so that came %.2f s in (taken as %.2f), and %.1f m from where the beacon was taken to be",
+                g_strikes[i].title, (double)first->t, (double)after, (double)g_after, (double)Apart(beacon, first->beacon));
+        if (after > -0.5f && after < 3.0f) g_after = after;
+        first->on = 0;
         return;
     }
+}
+
+static void OnWeapon(HfMod* mod, const HfWeaponEvent* e, void* user)
+{
+    (void)mod; (void)user;
+    if (e->avatar != 0) g_body = e->avatar;
 }
 
 static void OnMessage(HfMod* mod, const HfMessageEvent* e, void* user)
@@ -79,7 +199,7 @@ static void OnMessage(HfMod* mod, const HfMessageEvent* e, void* user)
     if (e->bytes != sizeof call) return;
     memcpy(&call, e->data, sizeof call);
     float length = call.hx * call.hx + call.hy * call.hy; /* false for a NaN too */
-    int sound = call.strike < STRIKE_COUNT && length > 0.98f && length < 1.02f;
+    int sound = call.strike < STRIKE_COUNT && length > 0.98f && length < 1.02f && call.clock > -60.0f && call.clock < 1.0f;
     for (int k = 0; k < 3; k++) sound = sound && fabsf(call.beacon[k]) < 100000.0f;
     if (!sound) { HF_API(mod)->log(mod, "a call that makes no sense came in and is ignored"); return; }
     HF_API(mod)->log(mod, "%s: called by another player", g_strikes[call.strike].title);
@@ -89,6 +209,8 @@ static void OnMessage(HfMod* mod, const HfMessageEvent* e, void* user)
 static void OnExplosion(HfMod* mod, const HfExplosionEvent* e, void* user)
 {
     (void)user;
+    /* Buzzard Bomber learns its player the same way: the hellpod's own blast belongs to who was in it */
+    if (e->type == HELLPOD_BLAST && e->owner != 0) g_dropped = e->owner;
     StrikesExplosion(mod, e);
 }
 
@@ -98,7 +220,9 @@ static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
     StrikesClear();
     BomberClear(mod);
     RearmClear();
-    g_self = 0;
+    g_body = g_dropped = 0;
+    g_use_count = 0;
+    memset(g_begun, 0, sizeof g_begun);
 }
 
 static void OnRows(HfMod* mod, HfEvent event, void* user)
@@ -110,6 +234,10 @@ static void OnRows(HfMod* mod, HfEvent event, void* user)
 static void Tick(HfMod* mod, float dt, void* user)
 {
     (void)user;
+    for (int i = 0; i < STRIKE_COUNT; i++)
+        for (int k = 0; k < 4; k++)
+            if (g_begun[i][k].on && (g_begun[i][k].t += dt) > 30.0f) g_begun[i][k].on = 0; /* its countdown was never seen to end */
+    TakeUses(mod);
     StrikesTick(mod, dt);
     BomberTick(mod, dt);
     RearmTick(mod, dt);
@@ -123,10 +251,12 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     uint32_t heading = hf->add_stratagem_category(mod, &category);
     if (StrikesAdd(hf, mod, heading) == 0) return 1;
     RearmAdd(hf, mod, heading);
+    g_mod = mod;
+    if (hf_hook_UseListStratagem(mod, OnUse, &g_use_list, 0) != 0) hf->log(mod, "the start of a call is not seen (%s): strikes come late", hf->last_log(mod));
     hf_on_projectiles_ready(mod, OnRows, NULL);
     hf_on_stratagem(mod, OnStratagem, NULL, 0);
     hf_on_explosion(mod, OnExplosion, NULL, 0);
-    hf_on_player_spawn(mod, OnPlayer, NULL, 0);
+    hf_on_weapon(mod, OnWeapon, NULL, 0);
     hf_on_mission_end(mod, OnMissionEnd, NULL, 0);
     hf_subscribe_(mod, HF_ON_MESSAGE, HF_LISTENER_(OnMessage), NULL, 0);
     hf_on_game_thread(mod, Tick, NULL);

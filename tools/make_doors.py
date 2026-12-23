@@ -1,12 +1,13 @@
 """Writes animations/bomber.json: the bay doors swing open before the first bomb and shut after the last. The live game's own
-clips hold no movement, so these are made here. The timing is the aircraft's (src/bomber.c): the first bomb is let go 3 s
-after it appears, a barrage's last one 5.2 s after."""
+clips hold no movement, so these are made here. The timing is the aircraft's (src/port.h, src/strikes.c): it appears as the use is
+counted, 9 s before the mini-nuke's countdown ends and 10 s before the barrage's; the mini-nuke leaves it 7 s after that and
+the barrage 6.8 to 7.6 s after."""
 import json, math, os
 
 # each door's joint: its rest rotation (x, y, z, w) and which way it opens about the aircraft's forward axis
 DOORS = {"hatch_left": ((0.0, 0.0, 1.0, 0.0), 1.0), "hatch_right": ((0.0, 0.0, 1.0, 0.0), -1.0)}
 ANGLE = 85.0
-OPEN, SHUT = (2.0, 2.7), (5.5, 6.2)
+OPEN, SHUT = (5.6, 6.2), (8.2, 8.9)
 
 def times(a, b):
     ax, ay, az, aw = a
@@ -28,7 +29,7 @@ def swing(rest, way):
 
 spec = {
     "bones": list(DOORS),
-    "clips": {"pass": {"length": 12, "keys": {n: {"rotation": swing(*d)} for n, d in DOORS.items()}}},
+    "clips": {"pass": {"length": 30, "keys": {n: {"rotation": swing(*d)} for n, d in DOORS.items()}}},
     "layers": [{"default": "pass", "states": {"pass": {"clip": "pass"}}}],
 }
 with open(os.path.join(os.path.dirname(__file__), "..", "animations", "bomber.json"), "w") as f:

@@ -1,11 +1,11 @@
-# Buzzard, Official Port (Build 1)
+# Buzzard, Official Port (Build 2)
 
-Build 1. Testing: the three official Buzzard stratagems, for the first time in game.
+Build 2. Testing: the aircraft comes in from behind you, and the strikes follow a recording of the live game.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage and Rearm. The aircraft,
-its guns, its fly-by sound and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, so none of
+its guns, its engine glow, its sounds and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, so none of
 them are in this repository. It is a separate mod from Buzzard Bomber, and both can be installed at once.
 
 ## Install
@@ -26,16 +26,18 @@ them are in this repository. It is a separate mod from Buzzard Bomber, and both 
 These are a ship's with no upgrades. `SHIP_UPGRADES` in `src/port.h` gives the upgraded ones: one more use of each strike, a Mini-Nuke
 cooldown of 22.5 s and a rearm of 240 s.
 
-- **Mini-Nuke Strike:** one bomb. It hits for 2,000, sticks in the ground, and goes off 2 seconds later for 10,000 damage out to 17 m, falling away to 25 m, with a shockwave to 45 m.
-- **Napalm Barrage:** 25 bombs in a straight line from the beacon, away from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
+- **Mini-Nuke Strike:** one bomb. It hits for 2,000, sticks in the ground, and goes off 0.7 seconds later, as the countdown ends, for 10,000 damage out to 17 m, falling away to 25 m, with a shockwave to 45 m.
+- **Napalm Barrage:** 25 bombs in three columns 14 m apart, from 10 m before the beacon to 25 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
 
 ## What is the live game's and what is not
 
 - **Published numbers:** codes, call-in times, uses, cooldowns, damage, armour penetration, radii, bomb speeds and the number of bombs.
-- **Chosen here, because nobody has published them:** the distance (6 m) and time (0.09 s) between two napalm bombs, the mini-nuke's 2 second fuse, and the aircraft's height (180 m), speed and way in and out.
-- **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build with the same settings and the Buzzard's own textures takes its place.
-- **Sounds:** the live fly-by, and the mini-nuke's fall and landing. The explosions sound like the older build's Eagle Napalm and Portable Hellbomb.
+- **Measured from a recording of the live game:** the way in from behind the thrower, the aircraft's height (170 m for the Mini-Nuke, 200 m for the Barrage) and speed (170 and 110 m/s), where and when each bomb leaves it and lands, and the mini-nuke's 0.7 second fuse. These are close, not exact.
+- **Bombs:** the model is the one the live strikes use. It is drawn at 1.5 times its size, which is how it looks in the recording.
+- **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build takes its place, with the Buzzard's own textures and the same values in all 35 settings they share. The live one has 10 more.
+- **Explosions:** the napalm and the mini-nuke play the effects the live strikes' packages hold, which the older build has too.
+- **Sounds:** the live fly-by, the napalm coming in, and the mini-nuke's fall and landing. The explosions sound like the older build's SEAF napalm shell and Portable Hellbomb.
 - **Pilot voice lines** are not in: HellForge cannot read the file they are in.
 
 ## Known limits

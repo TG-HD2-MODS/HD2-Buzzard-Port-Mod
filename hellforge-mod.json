@@ -2,7 +2,7 @@
   "format": 1,
   "id": "tg.buzzard-port",
   "name": "Buzzard (official port)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The live game's Buzzard stratagems on HellForge's older build: Mini-Nuke Strike, Napalm Barrage and Rearm.",
   "gameplay": true,
   "code": {
