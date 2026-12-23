@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "patches": [
+    { "package": "tg/buzzard_port/assets", "load": "request", "resources": [
+        {"type": "unit", "copy": "0x893631BC77422A7C", "source": "steam", "name": "tg/buzzard_port/bomber", "replace": [{"from": "0xA3668589B865C638", "to": "tg/buzzard_port/m_bomber", "at": ["0x2908"]}]},
+        {"animations": "animations/bomber.json", "unit": "tg/buzzard_port/bomber"},
+        {"type": "unit", "copy": "0x0A9DCFE3FBF0E52A", "source": "steam", "name": "tg/buzzard_port/gun_left", "replace": [{"from": "0xA3668589B865C638", "to": "tg/buzzard_port/m_bomber", "at": ["0x16A4"]}]},
+        {"type": "unit", "copy": "0xB35A4EB56E10A870", "source": "steam", "name": "tg/buzzard_port/gun_right", "replace": [{"from": "0xA3668589B865C638", "to": "tg/buzzard_port/m_bomber", "at": ["0x16A4"]}]},
+        {"type": "material", "copy": "0x73B6E4D15742BCB1", "name": "tg/buzzard_port/m_bomber", "textures": {"base_data": "0xD9AC17AE094AB0C3", "id_masks_array": "0x39DF04F51B658545", "material_lut": "0xD73E824AFCDF94C0", "decal_sheet": "0xF37A4E756300AB32"}},
+        {"type": "bones", "include": ["0x0A9DCFE3FBF0E52A", "0xB35A4EB56E10A870"], "source": "steam"},
+        {"type": "texture", "include": ["0x39DF04F51B658545", "0xD73E824AFCDF94C0", "0xD9AC17AE094AB0C3"], "source": "steam"},
+        {"type": "particles", "include": ["0x25ECB53CC804C193"], "source": "steam"},
+        {"type": "wwise_bank", "include": ["0xA8A6DFA0430C8457", "0x94263C6E55C39603"], "source": "steam"},
+        {"type": "wwise_dep", "include": ["0xA8A6DFA0430C8457", "0x94263C6E55C39603"], "source": "steam"},
+        {"type": "unit", "include": ["0x71E52F800636B336"]},
+        {"type": "physics", "include": ["0x71E52F800636B336"]},
+        {"type": "material", "include": ["0x00DD040EC2EBA9AF", "0x08EF612BD25100E3", "0x1747F46EBCD38B89", "0x2174759F96A08B61", "0x2659A0B89D51D5A8", "0x27CE460C446378F0", "0x2BF18F9A0333444F", "0x37E327A5D5DD99E3", "0x3D93916BA0D62612", "0x3FAD5A7BD8524BD3", "0x43865EF50D88395E", "0x4A31268D506B0252", "0x4A49C99C122A155E", "0x56DF7FD940EFBCB6", "0x5990E5EFBCA8AE21", "0x61F9568505E54B10", "0x6206602B0F5E1BAE", "0x6BD2E56FB7BCEC27", "0x6D8F94440A222E6B", "0x701352A31E18AEF9", "0x73FAE40C6B81E924", "0x7A480613D699B647", "0x7E5255595387E6D7", "0x7ED43EC819A9DA83", "0x84B327056BAF1C6D", "0x87F28EE4D71969E8", "0x8C53FBB8B1F83430", "0x8CFF9D11BDF20744", "0x906550F1C04F4C1E", "0x9392BEE6B96D3616", "0x97AD74FA4FD73362", "0x9FB8EFA292C7F9C2", "0xA77F3175DD3D9DD5", "0xA7DC9FB317F49ECC", "0xA9F29E3D364FF194", "0xAAE6D28D0F5FBC03", "0xB3479E208FA6851A", "0xB88DDC33F146169F", "0xC57844DDE52DD41B", "0xCBBF07642B8FAD38", "0xD6E75D04DF4E9B28", "0xD7FB0AB6E4DDAC2F", "0xDED20067E81BFC4F", "0xE45F9D0B4EA001DD", "0xF10D9C33C6B4CAC1", "0xF451FFC475E1DAF5", "0xF66F466EFAE9034E", "0xF6E927C1D6E3BE3B", "0xFA652423406182D3", "0xFD1443B66E8C73C5", "0xFDA90652B6A8D1E5"]},
+        {"type": "texture", "include": ["0x080ED4A66BD74F8F", "0x0CC53E172EE61D07", "0x0F2498EDE03DA447", "0x113D8CC99DCCB83F", "0x147F4F3D488EDE72", "0x17C4075F57E4211A", "0x18B19890CC34B4B1", "0x21228BB9C884D6E4", "0x22B41865A3924823", "0x28F34790B419095A", "0x2BA39962FF6D4375", "0x3E3060340FA42D62", "0x4358D762E6E230F0", "0x46DA18C25C963D78", "0x4DF5928029AD9DBD", "0x5060E6CF5DE1E052", "0x522D7579DE882353", "0x57914077CFC6933F", "0x57C1343AB6A1090A", "0x5D738CBAD53893BD", "0x619E061EA2C999C2", "0x626017C4B1F19425", "0x65F7F2EB7CB388DA", "0x6A80B35E1DC5577C", "0x70B34AFEB8915FFE", "0x79588351561116CA", "0x7DB10F0A89343DC7", "0x86FEE58B368E6143", "0x8A4DA0B82F67436C", "0x9663CB9F725507F4", "0x9BF0C2355F9B048C", "0xA0BB634ED5DC661E", "0xA1B0E80FD783B94F", "0xA82E6CF51FA31C88", "0xA8895E5A08FC11F7", "0xBFEFC8B1B381A00F", "0xC649BC9497AA2C07", "0xCF0CC31B981786C9", "0xD59EE42564934249", "0xD8AA88A9151B4ED8", "0xDC23CD776287ED17", "0xE127474C8344280D", "0xE1E4FB421A0853AC", "0xE21128CA48E27A13", "0xE3623D15EC0A9471", "0xE40E65590D1CF2FF", "0xE66F86B8DB7BC6C0", "0xF48B19C0A6BA9889", "0xF4EF9BEF746C4944", "0xF542E41F8A1295AD", "0xF8B2508E99FB9F28"]},
+        {"type": "particles", "include": ["0x1678CC488339BDA0", "0x2D1F9CB560E84EAE", "0x4152B17F76EAE64F", "0x4F069F48CE3CDB45", "0x55D2FD8EA3D8D263", "0xF3839A7B1AB60BB8", "0xF403E5339A20B91F"]}
+    ] },
+    { "archives": ["007e093ca718ca1a"], "resources": [
+        {"icon": "icons/mini_nuke.png", "name": "tg/buzzard_port/icons/mini_nuke"},
+        {"icon": "icons/napalm.png", "name": "tg/buzzard_port/icons/napalm"},
+        {"icon": "icons/rearm.png", "name": "tg/buzzard_port/icons/rearm"}
+    ] }
+  ]
+}
