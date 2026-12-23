@@ -27,4 +27,4 @@
 #define SOUND_NUKE_FALLING 0x1BF7D148u
 #define SOUND_NUKE_LANDED 0xF9C0B6D9u /* its name is not known; a 2 s clip that stops the fall's */
 #define SOUND_NAPALM_INCOMING 0xB7F3AE72u
-#define SOUND_NAPALM_STOP 0x726C0BAAu
+#define SOUND_NAPALM_BLAST 0xE38A8494u /* stops the incoming one by itself */

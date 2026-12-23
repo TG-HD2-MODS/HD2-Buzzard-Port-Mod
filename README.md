@@ -37,7 +37,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **Bombs:** the model is the one the live strikes use. It is drawn at 1.5 times its size, which is how it looks in the recording.
 - **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build takes its place, with the Buzzard's own textures and the same values in all 35 settings they share. The live one has 10 more.
 - **Explosions:** the napalm and the mini-nuke play the effects the live strikes' packages hold, which the older build has too.
-- **Sounds:** the live fly-by, the napalm coming in, and the mini-nuke's fall and landing. The explosions sound like the older build's SEAF napalm shell and Portable Hellbomb.
+- **Sounds:** the live fly-by, the napalm coming in and going off, and the mini-nuke's fall and landing. The mini-nuke's explosion sounds like the older build's Portable Hellbomb.
 - **Pilot voice lines** are not in: HellForge cannot read the file they are in.
 
 ## Known limits

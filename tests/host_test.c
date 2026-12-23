@@ -123,7 +123,7 @@ static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
     CHECK(o != NULL && ((Object*)o)->alive && ((Object*)o)->pose[12] > 0.9f);
     if (event == SOUND_NUKE_FALLING) falls++;
     else if (event == SOUND_NAPALM_INCOMING) incoming++;
-    else if (event == SOUND_NAPALM_STOP) stops++;
+    else if (event == SOUND_NAPALM_BLAST) stops++;
     else if (event == SOUND_NUKE_LANDED) { landings++; CHECK(landings <= falls); }
     else playing += event == SOUND_FLYBY_START ? 1 : event == SOUND_FLYBY_STOP ? -1 : 100;
     return (uint64_t)++posts;
@@ -300,7 +300,7 @@ int main(void)
     waiting = 3;
     most_y = -1e9f; least_y = 1e9f;
     Throw(STRIKE_NAPALM, 100.0f, 110.0f, 810.0f);
-    Run(21);
+    Run(22);
     CHECK(least_y < 50.0f - 700.0f && most_y > 110.0f + 900.0f); /* he stands at 100 50 and throws along +y */
     printf("  drawn bombs at their blast: %d of 25\n", landed_drawn);
     CHECK(shots == 25 && landed_drawn == 25);
@@ -310,7 +310,7 @@ int main(void)
         CHECK(fabsf(landing[i].p[2] - 10.0f) < 0.1f && fabsf(landing[i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
     CHECK(SLOTS == 4 && SLOT_TYPE(3) == 152 && SLOT_USES(3) == 0xFFFFFFFFu && SLOT_END(3) == 0);
-    CHECK(incoming == 1 && stops == 1 && units == 29 && destroyed == 29 && playing == 0 && glows == 4 && linked == 4); /* the aircraft, two guns, 25 bombs and the unit their sound comes from */
+    CHECK(incoming == 1 && stops == 25 && units == 29 && destroyed == 29 && playing == 0 && glows == 4 && linked == 4); /* the aircraft, two guns, 25 bombs and the unit their sound comes from */
 
     puts("-- mini-nuke: down on the beacon, then its blast as the countdown ends");
     began = now_s;
@@ -319,7 +319,7 @@ int main(void)
     Run(16);
     CHECK(shots == 26 && fabsf(landing[25].p[0] - 60.0f) < 1.0f && fabsf(landing[25].p[1] - 50.0f) < 1.0f && blasts == 1 && landed_drawn == 1);
     CHECK(fabsf(nuke_at - began - 9.05f) < 0.1f);
-    CHECK(units == 35 && destroyed == 35 && posts == 8 && falls == 1 && landings == 1 && playing == 0);
+    CHECK(units == 35 && destroyed == 35 && posts == 32 && falls == 1 && landings == 1 && playing == 0);
     /* the aircraft, two guns, the falling bomb, the one in the ground and the one its sounds come from */
 
     puts("-- the last strike used: it rearms by itself");

@@ -72,7 +72,8 @@ static BlastSpec g_blasts[B_COUNT] = {
     [B_NUKE_IMPACT] = {"tg/buzzard_port/mini_nuke_impact", HF_EXPLOSION_EAGLE_500KG_BOMB_PAYLOAD_IMPACT, D_NUKE_IMPACT, 1.0f, 3.0f, 6.0f, 0, 0},
     /* the live strike's package holds the Portable Hellbomb's effect, and its blast has the same numbers */
     [B_NUKE_BLAST] = {"tg/buzzard_port/mini_nuke_blast", HF_EXPLOSION_B100_PORTABLE_HELLBOMB_BEHAVIOR, D_NUKE_BLAST, 17.0f, 25.0f, 45.0f, 0, 0},
-    /* the live barrage's package holds the SEAF napalm shell's effect, not the Eagle's */
+    /* The live barrage's package holds the SEAF napalm shell's effect, not the Eagle's. That shell's sounds are in a package
+     * HellForge does not load, so the live barrage's own is played (BombLanded). */
     [B_NAPALM] = {"tg/buzzard_port/napalm_blast", HF_EXPLOSION_SEAF_GUN_NAPALM_SHELL_IMPACT, D_NAPALM_BLAST, 1.6f, 8.0f, 10.0f, 4, 0},
 };
 
@@ -233,7 +234,6 @@ static const uint64_t kPackages[] = {
     0xDE456F55554ABB56ull, /* Eagle Napalm Airstrike */
     0x9BC33B7058A2BD5Aull, /* Eagle 500kg Bomb */
     0x346D785D6CA13FF4ull, /* the Portable Hellbomb */
-    0x5C2E01D0C8348D54ull, /* the SEAF napalm shell */
 };
 #define PACKAGES (sizeof kPackages / sizeof kPackages[0])
 

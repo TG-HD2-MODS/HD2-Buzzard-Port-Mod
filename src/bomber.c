@@ -10,6 +10,7 @@
 #define BURIED 4.0f       /* metres under the target the falling mini-nuke's sounds come from */
 #define FALLING_BEFORE 4.2f /* seconds before the mini-nuke lands that its fall starts to be heard: the clip is loudest then */
 #define FALLING_SECONDS 15.0f
+#define BLAST_SECONDS 10.0f /* the napalm blast's clips are over by then */
 #define MISSED 0.6f       /* seconds a bomb flies on when the blast that should end it is not seen */
 
 typedef struct Bomb { uint32_t unit; int over; } Bomb;
@@ -26,7 +27,7 @@ static Bomber g_bombers[8];
 /* A bomb's unit that is only there for a while: the mini-nuke in the ground, or buried out of sight where one is about to
  * land, for its sounds to come from. */
 typedef struct Lying { int active; uint32_t falling, unit; float t; } Lying; /* falling: the sound event that plays from it, or 0 */
-static Lying g_lying[16];
+static Lying g_lying[96];
 
 typedef uint64_t (*SoundPost)(void* world, uint32_t event, void* object, uint64_t flags);
 typedef uint32_t (*SoundSource)(void* world, uint64_t unit, uint32_t node);
@@ -204,7 +205,7 @@ static Lying* LieDown(HfMod* mod, const Engine* e, const float at[3], const floa
     return NULL;
 }
 
-/* Bombs are heard falling from under their target. The mini-nuke's landing sound cuts its fall's short, and a stop event the napalm's. */
+/* Bombs are heard falling from under their target. The mini-nuke's landing sound cuts its fall's short, and the first napalm blast's the napalm's. */
 static void HearFalling(HfMod* mod, const Call* call)
 {
     static const float down[3] = {0.0f, 0.0f, -1.0f};
@@ -270,6 +271,26 @@ static Lying* StopFalling(const Engine* e, uint32_t event, float seconds)
     return NULL;
 }
 
+/* The napalm blast is heard from its bomb, which goes under the ground for that and is no longer the aircraft's. 0: not heard. */
+static int BlastSound(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], int first)
+{
+    static const float down[3] = {0.0f, 0.0f, -1.0f};
+    const float under[3] = {at[0], at[1], at[2] - BURIED};
+    float rows[9];
+    for (size_t i = 0; i < sizeof g_lying / sizeof g_lying[0]; i++)
+    {
+        if (g_lying[i].active || e->unit(bomb->unit) == NULL) continue;
+        Facing(down, rows);
+        Move(e, bomb->unit, rows, under, BOMB_SIZE);
+        g_lying[i] = (Lying){.active = 1, .unit = bomb->unit, .t = BLAST_SECONDS};
+        bomb->unit = 0;
+        uint64_t id = Sound(mod, e, g_lying[i].unit, SOUND_NAPALM_BLAST);
+        if (first) HF_API(mod)->log(mod, "napalm: blast sound %llu (0: not played)", (unsigned long long)id);
+        return id != 0;
+    }
+    return 0;
+}
+
 /* A blast of a strike's bombs: the drawn bomb nearest to it, of those about to land, is gone. */
 void BombLanded(HfMod* mod, uint32_t strike, const float at[3])
 {
@@ -291,9 +312,9 @@ void BombLanded(HfMod* mod, uint32_t strike, const float at[3])
         }
     }
     if (from == NULL || !EngineCalls(mod, &e)) return;
+    if (strike == STRIKE_NAPALM && BlastSound(mod, &e, &from->bombs[which], at, !from->landed) && !from->landed)
+        StopFalling(&e, SOUND_NAPALM_INCOMING, 1.0f);
     TakeBomb(&e, &from->bombs[which]);
-    Lying* l = strike == STRIKE_NAPALM && !from->landed ? StopFalling(&e, SOUND_NAPALM_INCOMING, 1.0f) : NULL;
-    if (l != NULL) Sound(mod, &e, l->unit, SOUND_NAPALM_STOP);
     from->landed = 1;
 }
 
