@@ -19,6 +19,7 @@ static HfDamageInfo damage[16];
 static HfExplosionSettings blast[16];
 static HfProjectileSettings shot[16];
 static HfStratagemSettings strat[8];
+#define REARM (150u + STRIKE_COUNT)
 static uint32_t n_damage, n_blast, n_shot, n_strat, role, sent;
 static Call last_sent;
 static uint8_t* game;                 /* the vanilla row list */
@@ -35,8 +36,18 @@ static HfFn_UseListStratagem use_list;
 static int hidden, used, landed_drawn;
 static uint8_t position[2 * 0xA4];
 static int shots, blasts, waiting, units, destroyed;
-static float shot_from[256][3], shot_dir[256][3], shot_time[256], now_s, nuke_at;
-static uint32_t shot_type[256];
+#define SHOTS 1024
+static float shot_from[SHOTS][3], shot_dir[SHOTS][3], shot_time[SHOTS], now_s, nuke_at;
+static uint32_t shot_type[SHOTS];
+/* the game's projectile pool, for the missiles */
+static uint8_t pool[0xE5040 + 0x800 * 4];
+#define POOL_COUNT (*(uint32_t*)(pool + 0x30))
+#define POOL_FLAG(i) (*(uint16_t*)(pool + 0x203C + (i) * 2))
+#define POOL_FLY(i) ((float*)(pool + 0x3040 + (i) * 0x70))
+#define POOL_KIND(i) (*(uint32_t*)(pool + 0xE5040 + (i) * 4))
+static float hits[64][3];
+static int n_hits, enemies;
+static const float enemy_at[3][3] = {{110.0f, 60.0f, 10.0f}, {70.0f, 100.0f, 10.0f}, {130.0f, 95.0f, 10.0f}};
 
 static void Log(HfMod* m, const char* f, ...) { (void)m; va_list a; va_start(a, f); printf("  %7.2f  ", (double)now_s); vprintf(f, a); va_end(a); puts(""); }
 static const char* LastLog(HfMod* m) { (void)m; return "(why)"; }
@@ -76,6 +87,9 @@ static int Shoot(HfMod* m, uint32_t t, const float p[3], const float d[3])
     if (waiting > 0) { waiting--; return HF_ACT_WAITING; }
     memcpy(shot_from[shots], p, 12); memcpy(shot_dir[shots], d, 12);
     shot_time[shots] = now_s; shot_type[shots++] = t;
+    uint32_t slot = POOL_COUNT++ & 0x7FF;
+    POOL_FLAG(slot) = 2; POOL_KIND(slot) = t; memset(POOL_FLY(slot), 0, 0x70); memcpy(POOL_FLY(slot), p, 12);
+    for (int k = 0; k < 3; k++) POOL_FLY(slot)[3 + k] = d[k] * shot[t - 400].velocity;
     return HF_ACT_REQUESTED;
 }
 static int Blast(HfMod* m, uint32_t t, const float p[3])
@@ -89,9 +103,10 @@ static int Blast(HfMod* m, uint32_t t, const float p[3])
 static void* World(void) { return game; }
 static uint8_t Can(uint64_t t, uint64_t n) { (void)t; (void)n; return 1; }
 typedef struct Object { uint32_t head[4]; uint64_t resource; int alive; float pose[16]; } Object;
-static Object objects[1024];
+static Object objects[4096];
 static uint32_t n_objects;
-static int playing, posts, falls, landings, incoming, stops;
+static int playing, posts, falls, landings, incoming, stops, coming_in, smokes;
+static float flyby_at, opened_at;
 static HfGame game_object;
 static HfWwiseApi wwise;
 static Object* Of(uint32_t h) { return h >= 1 && h <= n_objects && objects[h - 1].alive ? &objects[h - 1] : NULL; }
@@ -125,6 +140,11 @@ static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
     else if (event == SOUND_NAPALM_INCOMING) incoming++;
     else if (event == SOUND_NAPALM_BLAST) stops++;
     else if (event == SOUND_NUKE_LANDED) { landings++; CHECK(landings <= falls); }
+    else if (event == SOUND_BOMBS_INCOMING || event == SOUND_MISSILES_INCOMING) coming_in++;
+    else if (event == SOUND_BOMBS_INCOMING_STOP || event == SOUND_MISSILES_INCOMING_STOP) coming_in--;
+    else if (event == SOUND_MISSILES_OPEN) opened_at = now_s;
+    else if (event == SOUND_STRAFE_FLYBY_START || event == SOUND_MISSILES_FLYBY_START) { playing++; flyby_at = now_s; }
+    else if (event == SOUND_STRAFE_FLYBY_STOP || event == SOUND_MISSILES_FLYBY_STOP) playing--;
     else playing += event == SOUND_FLYBY_START ? 1 : event == SOUND_FLYBY_STOP ? -1 : 100;
     return (uint64_t)++posts;
 }
@@ -133,10 +153,19 @@ static void* SourceObject(void* w, uint32_t s) { (void)w; return Of(s); }
 static void Pose(uint32_t h, int32_t n, const float* p) { (void)n; CHECK(Of(h) != NULL); memcpy(Of(h)->pose, p, 64); }
 static void Update(void* w, void* u) { (void)w; (void)u; }
 static void Destroy(void* w, const uint32_t* u, uint32_t n) { (void)w; for (uint32_t i = 0; i < n; i++) { CHECK(Of(u[i]) != NULL); Of(u[i])->alive = 0; destroyed++; } }
+static uint32_t PlayEffect(HfMod* m, const HfEffect* e) { (void)m; CHECK(e->size == sizeof *e && e->particles == MISSILE_SMOKE && e->entity == 0); return (uint32_t)++smokes; }
 static uint32_t Find(HfMod* m, const HfEntityQuery* q, HfFoundEntity* out, uint32_t n)
 {
     (void)m;
-    CHECK(q->size == sizeof *q && q->radius > 0 && n >= 2 && q->resource == 0x4D1C334D294DFA97ull);
+    CHECK(q->size == sizeof *q && q->radius > 0 && n >= 2);
+    if (q->resource == 0) /* the missiles look for enemies: three to aim at, and one thing that is not */
+    {
+        CHECK(!(q->sides & HF_FIND_FRIENDLY));
+        for (int i = 0; i < enemies; i++) { out[i] = (HfFoundEntity){.entity = 300u + (uint32_t)i, .resource = 0x1A7FCDFF98C664B0ull}; memcpy(out[i].position, enemy_at[i], 12); }
+        out[enemies] = (HfFoundEntity){.entity = 400, .resource = 5};
+        return (uint32_t)enemies + 1;
+    }
+    CHECK(q->resource == 0x4D1C334D294DFA97ull);
     if (hidden) return 0;
     /* another Helldiver stands nearer to the beacon than the thrower */
     out[0] = (HfFoundEntity){.entity = 91, .position = {q->centre[0] + 1.0f, q->centre[1], q->centre[2]}};
@@ -171,6 +200,8 @@ static uintptr_t Global(HfMod* m, const char* n)
     static void* cell[8];
     static void* ball_cell = &balls;
     static void* engine_cell = engine_api;
+    static void* pool_cell = pool;
+    if (!strcmp(n, "ProjectileSystem")) return (uintptr_t)&pool_cell;
     if (!strcmp(n, "EngineApi")) return (uintptr_t)&engine_cell;
     if (!strcmp(n, "StratagemBallManager")) return (uintptr_t)&ball_cell;
     void* o = !strcmp(n, "Clock") ? (void*)&game_clock : !strcmp(n, "PlayerHistory") ? history : !strcmp(n, "LocalUser") ? user_object
@@ -181,7 +212,7 @@ static uintptr_t Global(HfMod* m, const char* n)
 }
 
 /* a bomb lands when its arc says, and the game asks for its impact explosion */
-static struct { int on; float at_s, p[3]; uint32_t type; } landing[256];
+static struct { int on; float at_s, p[3]; uint32_t type; } landing[SHOTS];
 static struct { int on; float at_s; HfStratagemEvent e; } ending[8]; /* beacons counting down */
 static float most_y, least_y; /* the aircraft's way */
 static void Run(float seconds)
@@ -202,15 +233,33 @@ static void Run(float seconds)
             }
         for (; seen < shots; seen++)
         {
-            int nuke = shot_type[seen] == g_strikes[STRIKE_NUKE].bomb;
+            int nuke = shot_type[seen] == g_strikes[STRIKE_NUKE].bomb, which = 0;
+            while (g_strikes[which].bomb != shot_type[seen]) which++;
+            if (which == STRIKE_MISSILES) continue; /* flown below */
             float flat = sqrtf(shot_dir[seen][0] * shot_dir[seen][0] + shot_dir[seen][1] * shot_dir[seen][1]), s;
-            Round r = nuke ? (Round){500, 5, 0.5f, 50, 500} : (Round){1000, 1, 0.5f, 25, 500};
-            float x = ArcFall(&r, flat, shot_dir[seen][2], 100.0f, &s);
+            Round r = nuke ? (Round){500, 5, 0.5f, 50, 500} : which == STRIKE_STRAFE ? (Round){900, 1, 0.3f, 30, 400} : (Round){1000, 1, 0.5f, 25, 500};
+            float down = which == STRIKE_STRAFE ? shot_from[seen][2] - 10.0f : 100.0f; /* rounds are fired from the guns */
+            float x = ArcFall(&r, flat, shot_dir[seen][2], down, &s);
             landing[seen].on = 1;
             landing[seen].at_s = now_s + s;
-            landing[seen].type = nuke ? g_strikes[STRIKE_NUKE].impact : g_strikes[STRIKE_NAPALM].impact;
+            landing[seen].type = g_strikes[which].impact;
             for (int k = 0; k < 2; k++) landing[seen].p[k] = shot_from[seen][k] + shot_dir[seen][k] / flat * x;
-            landing[seen].p[2] = shot_from[seen][2] - 100.0f;
+            landing[seen].p[2] = shot_from[seen][2] - down;
+        }
+        for (uint32_t i = 0; i < POOL_COUNT; i++) /* missiles fly as the mod steers them, until the ground */
+        {
+            float* f = POOL_FLY(i);
+            if (POOL_KIND(i) != g_strikes[STRIKE_MISSILES].bomb || POOL_FLAG(i) != 2) continue;
+            CHECK(fabsf(sqrtf(f[3] * f[3] + f[4] * f[4] + f[5] * f[5]) - 100.0f) < 0.5f);
+            for (int k = 0; k < 3; k++) f[k] += f[3 + k] / 60.0f;
+            f[12] += 100.0f / 60.0f;
+            if (f[2] > 11.0f) continue;
+            POOL_FLAG(i) = 3;
+            memcpy(hits[n_hits++], f, 12);
+            HfExplosionEvent e = {{sizeof e, HF_ON_EXPLOSION, 0}};
+            e.type = g_strikes[STRIKE_MISSILES].impact;
+            memcpy(e.position, f, 12);
+            listeners[HF_ON_EXPLOSION](MOD, &e.info, NULL);
         }
         for (int i = 0; i < shots; i++)
         {
@@ -266,7 +315,7 @@ int main(void)
     api.add_explosion = AddBlast; api.add_projectile = AddShot; api.add_stratagem = AddStrat; api.add_stratagem_category = AddCategory;
     api.damage_row = DamageRow; api.explosion_row = BlastRow; api.projectile_row = ShotRow; api.stratagem_row = StratRow; api.resource_hash = Hash;
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
-    api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global;
+    api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
     eagle_rearm.type = HF_STRATAGEM_EAGLE_REARM; eagle_rearm.delivery = 7; eagle_rearm.cooldown = 150.0f; eagle_rearm.uses = 0xFFFFFFFFu;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_REARM * 8) = &eagle_rearm;
     ((HfLocalUser*)user_object)->peer = 1234;
@@ -280,9 +329,18 @@ int main(void)
     game_clock.now = 5000000;
     wwise.post = (void*)Post; wwise.unit_source = (void*)Source; wwise.source_object = (void*)SourceObject;
     game_object.wwise_world = game;
+    pool[0x28] = 1;
 
     CHECK(hellforge_mod_init(&api, MOD) == 0);
+    /* the W.A.S.P.'s row as it is known: that is what lets the live sounds be written */
+    *(uint64_t*)((uint8_t*)&blast[4] + 0x38) = 0x74CEB90B77ECB16Cull;
+    *(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) = 7;
+    blast[3].outer_radius = 10.0f;
     rows_ready(MOD, HF_EVENT_PROJECTILES_READY, NULL);
+    CHECK(*(uint32_t*)((uint8_t*)&blast[3] + 0x40) == SOUND_BOMB_BLAST && *(uint32_t*)((uint8_t*)&blast[4] + 0x40) == SOUND_MISSILE_BLAST
+          && *(uint32_t*)((uint8_t*)&blast[5] + 0x40) == SOUND_ROUND_BLAST && *(uint64_t*)((uint8_t*)&blast[5] + 0x38) == ROUND_BLAST
+          && *(uint64_t*)((uint8_t*)&blast[4] + 0x38) == 0x74CEB90B77ECB16Cull && *(uint32_t*)((uint8_t*)&blast[1] + 0x40) == 0);
+    CHECK(*(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) == MISSILE_TRAIL && fabsf(blast[3].outer_radius - 13.5f) < 0.01f);
     CHECK(damage[2].standard_damage == 10000 && damage[2].armor_penetration[1] == 9 && damage[4].status_1_type == HF_STATUS_FIRE);
     CHECK(shot[0].velocity == 500.0f && shot[1].velocity == 1000.0f && shot[0].expiry_explosion == 0 && blast[2].fire_template == 4);
     SLOTS = 3;
@@ -292,7 +350,7 @@ int main(void)
     HfWeaponEvent holds = {{sizeof holds, HF_ON_WEAPON, 0}, .avatar = 77};
     listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
     Run(1);
-    CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[2].delivery == 7 && strat[2].type == 152 && strat[2].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
+    CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[STRIKE_COUNT].delivery == 7 && strat[STRIKE_COUNT].type == REARM && strat[STRIKE_COUNT].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
     CHECK(SLOTS == 3);
 
     puts("-- napalm: 25 bombs in three columns, the aircraft from behind the thrower");
@@ -309,7 +367,7 @@ int main(void)
         CHECK(fabsf(landing[i].p[1] - (100.0f + 1.46f * (float)i)) < 1.6f && fabsf(landing[i].p[0] - (100.0f + 14.0f * (float)(1 - i % 3))) < 1.6f);
         CHECK(fabsf(landing[i].p[2] - 10.0f) < 0.1f && fabsf(landing[i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
-    CHECK(SLOTS == 4 && SLOT_TYPE(3) == 152 && SLOT_USES(3) == 0xFFFFFFFFu && SLOT_END(3) == 0);
+    CHECK(SLOTS == 4 && SLOT_TYPE(3) == REARM && SLOT_USES(3) == 0xFFFFFFFFu && SLOT_END(3) == 0);
     CHECK(incoming == 1 && stops == 25 && units == 29 && destroyed == 29 && playing == 0 && glows == 4 && linked == 4); /* the aircraft, two guns, 25 bombs and the unit their sound comes from */
 
     puts("-- mini-nuke: down on the beacon, then its blast as the countdown ends");
@@ -383,6 +441,77 @@ int main(void)
     Run(27);
     CHECK(shots == before + 1 && fabsf(landing[before].p[1] - 80.0f) < 1.0f && least_y < -900.0f);
     missed = hidden = 0;
+
+    puts("-- 200kg: 18 bombs over the beacon, each drawn to its blast");
+    before = shots;
+    landed_drawn = 0;
+    int units_before = units, gone_before = destroyed;
+    began = now_s;
+    Throw(STRIKE_BOMBS, 100.0f, 110.0f, 10.0f);
+    Run(24);
+    printf("  drawn bombs at their blast: %d of 18\n", landed_drawn);
+    CHECK(shots == before + 18 && landed_drawn == 18 && coming_in == 0 && playing == 0 && units - units_before == destroyed - gone_before);
+    for (int i = 0; i < 18; i++)
+    {
+        const float* p = landing[before + i].p;
+        CHECK(fabsf(p[0] - 100.0f) < 18.0f && p[1] > 110.0f - 22.0f && p[1] < 110.0f + 42.0f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.09f * (float)i)) < 0.08f);
+    }
+
+    puts("-- pursuit missiles: the case opens, 24 missiles, each enemy is hit by its share");
+    before = shots;
+    enemies = 3;
+    n_hits = 0;
+    began = now_s;
+    Throw(STRIKE_MISSILES, 100.0f, 90.0f, 10.0f);
+    Run(24);
+    CHECK(shots == before + 24 && n_hits == 24 && units == destroyed && smokes == 1 && coming_in == 0 && playing == 0);
+    CHECK(fabsf(opened_at - shot_time[before]) < 0.05f && fabsf(opened_at - flyby_at - 6.7f - 1.1f) < 0.12f); /* the launch is heard as it leaves */
+    int share[3] = {0};
+    for (int i = 0; i < n_hits; i++) for (int k = 0; k < 3; k++) share[k] += hypotf(hits[i][0] - enemy_at[k][0], hits[i][1] - enemy_at[k][1]) < 2.5f;
+    printf("  first missile %.2f s after the use, hits on the three enemies: %d %d %d\n", (double)(shot_time[before] - began), share[0], share[1], share[2]);
+    CHECK(share[0] >= 6 && share[1] >= 6 && share[2] >= 6);
+
+    puts("-- pursuit missiles with nobody there: they come down around the beacon");
+    n_hits = enemies = 0;
+    Throw(STRIKE_MISSILES, 100.0f, 90.0f, 10.0f);
+    Run(24);
+    CHECK(n_hits == 24);
+    for (int i = 0; i < n_hits; i++) CHECK(hypotf(hits[i][0] - 100.0f, hits[i][1] - 90.0f) < 60.0f);
+
+    puts("-- strafing run: the rounds leave the guns, sweep over the beacon, and the nose points at them");
+    before = shots;
+    began = now_s;
+    Throw(STRIKE_STRAFE, 100.0f, 90.0f, 10.0f);
+    Run(26);
+    int fired = shots - before;
+    printf("  %d rounds from %.2f s to %.2f s after the use\n", fired, (double)(shot_time[before] - began), (double)(shot_time[shots - 1] - began));
+    CHECK(fired == g_strikes[STRIKE_STRAFE].rounds && units == destroyed && playing == 0);
+    CHECK(fabsf(shot_time[before] - flyby_at - 7.1f) < 0.12f && fabsf(shot_time[shots - 1] - shot_time[before] - 1.28f) < 0.05f); /* as the guns are heard */
+    for (int i = before; i < shots; i++)
+    {
+        const float along = 90.0f - 25.0f + 60.0f * (float)(i - before) / (float)fired;
+        CHECK(fabsf(landing[i].p[0] - 100.0f) < 4.0f && fabsf(landing[i].p[1] - along) < 2.5f);
+        Call c = {.strike = STRIKE_STRAFE, .beacon = {100.0f, 90.0f, 10.0f}, .hx = 0.0f, .hy = 1.0f};
+        Flight f;
+        FlightAt(&c, g_strikes[STRIKE_STRAFE].release + g_strikes[STRIKE_STRAFE].release_step * (float)(i - before), &f);
+        float dot = 0.0f;
+        for (int k = 0; k < 3; k++) dot += f.forward[k] * shot_dir[i][k];
+        CHECK(dot > 0.999f); /* within 2.6 degrees of where the guns are fixed */
+    }
+    {
+        Call c = {.strike = STRIKE_STRAFE, .hx = 0.0f, .hy = 1.0f};
+        Flight a, b;
+        float lowest = 1e9f;
+        FlightAt(&c, -11.0f, &a);
+        for (float t = -11.0f; t < 14.0f; t += 1.0f / 60.0f, a = b) /* it never jumps, and never flies into the ground */
+        {
+            FlightAt(&c, t, &b);
+            for (int k = 0; k < 3; k++) CHECK(fabsf(b.at[k] - a.at[k]) < 2.0f && fabsf(b.forward[k] - a.forward[k]) < 0.05f);
+            if (b.at[2] < lowest) lowest = b.at[2];
+        }
+        printf("  lowest at %.0f m\n", (double)lowest);
+        CHECK(lowest > 50.0f);
+    }
 
     puts("-- the mission ends in the middle of a strike");
     Throw(STRIKE_NAPALM, 100.0f, 90.0f, 10.0f);

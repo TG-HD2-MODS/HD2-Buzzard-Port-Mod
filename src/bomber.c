@@ -7,8 +7,8 @@
 #define UNIT_TYPE 0xE0A48D0BE9A7453Full
 #define PARTICLES_TYPE 0xA8193123526FAD64ull
 #define BOMB_SIZE 1.5f     /* the bomb model is 3.1 m long; in the live game's recording a bomb looks 4 to 5 m */
+#define MISSILE_SIZE 8.0f  /* the missile's model is 12 cm long, too small to see from the ground */
 #define BURIED 4.0f       /* metres under the target the falling mini-nuke's sounds come from */
-#define FALLING_BEFORE 4.2f /* seconds before the mini-nuke lands that its fall starts to be heard: the clip is loudest then */
 #define FALLING_SECONDS 15.0f
 #define BLAST_SECONDS 10.0f /* the napalm blast's clips are over by then */
 #define MISSED 0.6f       /* seconds a bomb flies on when the blast that should end it is not seen */
@@ -179,7 +179,7 @@ static void TakeBomb(const Engine* e, Bomb* bomb)
 static void Remove(HfMod* mod, const Engine* e, Bomber* b)
 {
     uint32_t units[3] = {b->unit, b->guns[0], b->guns[1]};
-    if (b->sound == 1 && e->unit(b->unit) != NULL) Sound(mod, e, b->unit, SOUND_FLYBY_STOP);
+    if (b->sound == 1 && e->unit(b->unit) != NULL) Sound(mod, e, b->unit, g_strikes[b->call.strike].flyby_stop);
     b->sound = 2;
     for (int i = 0; i < 3; i++) if (units[i] != 0 && e->unit(units[i]) != NULL) e->destroy(e->world, &units[i], 1);
     for (int i = 0; i < MAX_BOMBS; i++) if (b->bombs[i].unit != 0) TakeBomb(e, &b->bombs[i]);
@@ -205,7 +205,8 @@ static Lying* LieDown(HfMod* mod, const Engine* e, const float at[3], const floa
     return NULL;
 }
 
-/* Bombs are heard falling from under their target. The mini-nuke's landing sound cuts its fall's short, and the first napalm blast's the napalm's. */
+/* Bombs are heard falling from under their target. The mini-nuke's landing sound cuts its fall's short, the first napalm blast's the napalm's,
+ * and the others have a stop of their own. */
 static void HearFalling(HfMod* mod, const Call* call)
 {
     static const float down[3] = {0.0f, 0.0f, -1.0f};
@@ -213,7 +214,7 @@ static void HearFalling(HfMod* mod, const Call* call)
     Engine e;
     Lying* l = EngineCalls(mod, &e) ? LieDown(mod, &e, at, down, FALLING_SECONDS) : NULL;
     if (l == NULL) return;
-    l->falling = call->strike == STRIKE_NUKE ? SOUND_NUKE_FALLING : SOUND_NAPALM_INCOMING;
+    l->falling = g_strikes[call->strike].incoming;
     HF_API(mod)->log(mod, "%s: falling sound %llu (0: not played)", g_strikes[call->strike].title, (unsigned long long)Sound(mod, &e, l->unit, l->falling));
 }
 
@@ -226,6 +227,37 @@ void BomberStart(HfMod* mod, const Call* call)
         return;
     }
     HF_API(mod)->log(mod, "aircraft: eight are flying, so this strike goes without");
+}
+
+/* A sound is heard from a bomb's unit, which goes under the ground for that and is no longer the aircraft's. The engine's playing
+ * id, 0: not heard. */
+static uint64_t BuriedSound(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], uint32_t event)
+{
+    static const float down[3] = {0.0f, 0.0f, -1.0f};
+    const float under[3] = {at[0], at[1], at[2] - BURIED};
+    float rows[9];
+    for (size_t i = 0; i < sizeof g_lying / sizeof g_lying[0]; i++)
+    {
+        if (g_lying[i].active || e->unit(bomb->unit) == NULL) continue;
+        Facing(down, rows);
+        Move(e, bomb->unit, rows, under, BOMB_SIZE);
+        g_lying[i] = (Lying){.active = 1, .unit = bomb->unit, .t = BLAST_SECONDS};
+        bomb->unit = 0;
+        return Sound(mod, e, g_lying[i].unit, event);
+    }
+    return 0;
+}
+
+/* The case of pursuit missiles opens: it is gone, with a burst of smoke. */
+static void Open(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], const float beacon[3])
+{
+    const HfApi* hf = HF_API(mod);
+    HfEffect smoke = {.size = sizeof smoke, .particles = MISSILE_SMOKE, .position = {at[0], at[1], at[2]}};
+    uint32_t shown = 0;
+    uint64_t heard = bomb->unit != 0 ? BuriedSound(mod, e, bomb, beacon, SOUND_MISSILES_OPEN) : 0;
+    if (hf->size >= offsetof(HfApi, play_effect) + sizeof hf->play_effect && hf->play_effect != NULL) shown = hf->play_effect(mod, &smoke);
+    hf->log(mod, "missiles: the case opens, sound %llu, smoke %u (0: none)", (unsigned long long)heard, shown);
+    TakeBomb(e, bomb);
 }
 
 /* The bombs on their way down, each drawn on its line until its blast is seen. */
@@ -241,6 +273,7 @@ static void MoveBombs(HfMod* mod, const Engine* e, Bomber* b)
         if (bomb->over) continue;
         BombFall(&b->call, i, &f);
         if (now < f.release) continue;
+        if (s->split != 0 && now >= f.land) { Open(mod, e, bomb, f.to, b->call.beacon); continue; }
         if (now > f.land + MISSED) { TakeBomb(e, bomb); continue; }
         float part = (now - f.release) / (f.land - f.release), line[3], at[3], length = 0.0f, rows[9];
         for (int k = 0; k < 3; k++) { line[k] = f.to[k] - f.from[k]; at[k] = f.from[k] + line[k] * part; length += line[k] * line[k]; }
@@ -271,26 +304,6 @@ static Lying* StopFalling(const Engine* e, uint32_t event, float seconds)
     return NULL;
 }
 
-/* The napalm blast is heard from its bomb, which goes under the ground for that and is no longer the aircraft's. 0: not heard. */
-static int BlastSound(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], int first)
-{
-    static const float down[3] = {0.0f, 0.0f, -1.0f};
-    const float under[3] = {at[0], at[1], at[2] - BURIED};
-    float rows[9];
-    for (size_t i = 0; i < sizeof g_lying / sizeof g_lying[0]; i++)
-    {
-        if (g_lying[i].active || e->unit(bomb->unit) == NULL) continue;
-        Facing(down, rows);
-        Move(e, bomb->unit, rows, under, BOMB_SIZE);
-        g_lying[i] = (Lying){.active = 1, .unit = bomb->unit, .t = BLAST_SECONDS};
-        bomb->unit = 0;
-        uint64_t id = Sound(mod, e, g_lying[i].unit, SOUND_NAPALM_BLAST);
-        if (first) HF_API(mod)->log(mod, "napalm: blast sound %llu (0: not played)", (unsigned long long)id);
-        return id != 0;
-    }
-    return 0;
-}
-
 /* A blast of a strike's bombs: the drawn bomb nearest to it, of those about to land, is gone. */
 void BombLanded(HfMod* mod, uint32_t strike, const float at[3])
 {
@@ -311,9 +324,18 @@ void BombLanded(HfMod* mod, uint32_t strike, const float at[3])
             if (apart < nearest) { nearest = apart; from = b; which = n; }
         }
     }
+    if (g_strikes[strike].incoming_stop != 0 && EngineCalls(mod, &e)) /* the first to land ends the sound of their coming in */
+    {
+        Lying* l = StopFalling(&e, g_strikes[strike].incoming, 1.0f);
+        if (l != NULL) Sound(mod, &e, l->unit, g_strikes[strike].incoming_stop);
+    }
     if (from == NULL || !EngineCalls(mod, &e)) return;
-    if (strike == STRIKE_NAPALM && BlastSound(mod, &e, &from->bombs[which], at, !from->landed) && !from->landed)
-        StopFalling(&e, SOUND_NAPALM_INCOMING, 1.0f);
+    if (strike == STRIKE_NAPALM)
+    {
+        uint64_t heard = BuriedSound(mod, &e, &from->bombs[which], at, SOUND_NAPALM_BLAST);
+        if (!from->landed) HF_API(mod)->log(mod, "napalm: blast sound %llu (0: not played)", (unsigned long long)heard);
+        if (heard != 0 && !from->landed) StopFalling(&e, SOUND_NAPALM_INCOMING, 1.0f);
+    }
     TakeBomb(&e, &from->bombs[which]);
     from->landed = 1;
 }
@@ -338,34 +360,33 @@ void BomberTick(HfMod* mod, float dt)
             b->active = 0;
             continue;
         }
-        /* the napalm's clip is as long as its countdown, so it starts with the call */
-        if (!b->fell && (b->call.strike == STRIKE_NAPALM || now >= s->land - FALLING_BEFORE))
+        if (!b->fell && s->incoming != 0 && now >= s->incoming_at)
         {
             b->fell = 1;
             HearFalling(mod, &b->call);
         }
-        const float forward[3] = {b->call.hx, b->call.hy, 0.0f};
-        const float at[3] = {b->call.beacon[0] + d * forward[0], b->call.beacon[1] + d * forward[1], b->call.beacon[2] + s->height + BAY_DROP};
+        Flight f;
         float rows[9];
-        Facing(forward, rows);
+        FlightAt(&b->call, now, &f);
+        Facing(f.forward, rows);
         MoveBombs(mod, &e, b);
         if (!b->started)
         {
             uint64_t name = hf->resource_hash(AIRCRAFT_UNIT);
             if (!(e.can(UNIT_TYPE, name) & 0xFF)) continue; /* still loading: it joins the line late */
             b->started = 1;
-            b->unit = Spawn(&e, name, rows, at, 1.0f);
+            b->unit = Spawn(&e, name, rows, f.at, 1.0f);
             hf->log(mod, "aircraft: unit %u (0: none) at clock %.2f, %.0f m before the beacon, %.0f m up, %.0f m/s", b->unit, (double)now, (double)-d,
-                    (double)s->height, (double)s->speed);
+                    (double)(f.at[2] - b->call.beacon[2]), (double)s->speed);
         }
         else if (b->unit != 0 && e.unit(b->unit) != NULL)
         {
-            Move(&e, b->unit, rows, at, 1.0f);
+            Move(&e, b->unit, rows, f.at, 1.0f);
             MoveGuns(mod, &e, b);
             if (b->sound == 0) /* its first move is done, so it stands where it is drawn */
             {
-                Glow(mod, &e, b->unit, at);
-                uint64_t id = Sound(mod, &e, b->unit, SOUND_FLYBY_START);
+                Glow(mod, &e, b->unit, f.at);
+                uint64_t id = Sound(mod, &e, b->unit, s->flyby);
                 b->sound = id != 0 ? 1 : 2;
                 hf->log(mod, "aircraft: fly-by sound %llu (0: not played), guns %u and %u", (unsigned long long)id, b->guns[0], b->guns[1]);
             }
@@ -389,6 +410,24 @@ void BombLies(HfMod* mod, const float at[3], const float dir[3], float seconds)
     LieDown(mod, &e, at, dir, seconds);
     Lying* l = StopFalling(&e, SOUND_NUKE_FALLING, 2.5f); /* the landing sound's length */
     if (l != NULL) HF_API(mod)->log(mod, "mini-nuke: landing sound %llu (0: not played)", (unsigned long long)Sound(mod, &e, l->unit, SOUND_NUKE_LANDED));
+}
+
+/* A pursuit missile as it is seen: the unit it is drawn as, moved to where it is. */
+uint32_t MissileSeen(HfMod* mod, uint32_t unit, const float at[3], const float dir[3])
+{
+    Engine e;
+    float rows[9];
+    if (!EngineCalls(mod, &e) || !(e.can(UNIT_TYPE, MISSILE_UNIT) & 0xFF)) return unit;
+    Facing(dir, rows);
+    if (unit == 0) return Spawn(&e, MISSILE_UNIT, rows, at, MISSILE_SIZE);
+    if (e.unit(unit) != NULL) Move(&e, unit, rows, at, MISSILE_SIZE);
+    return unit;
+}
+
+void MissileGone(HfMod* mod, uint32_t unit)
+{
+    Engine e;
+    if (unit != 0 && EngineCalls(mod, &e) && e.unit(unit) != NULL) e.destroy(e.world, &unit, 1);
 }
 
 /* The mission is over. Units its world has already taken away no longer answer to their handles. */

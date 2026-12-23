@@ -1,8 +1,9 @@
 /* The live game's Buzzard stratagems, ported to HellForge's game build 25480438. What each file does:
  *   main.c     the mod's start, its events and its tick, and what is sent between players
- *   strikes.c  the two strikes: their rows (the live game's numbers) and the bombs they drop
+ *   strikes.c  the strikes: their rows, and the bombs, missiles and rounds they send down
  *   arc.c      where a bomb lands, worked out from its row's numbers (no game calls: tests/ runs it alone)
- *   bomber.c   the aircraft and the mini-nuke lying in the ground
+ *   bomber.c   the aircraft, and the bombs and missiles as they are seen
+ *   missiles.c the pursuit missiles' steering
  *   rearm.c    Buzzard Rearm */
 #pragma once
 #include <math.h>
@@ -12,7 +13,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 2
+#define PORT_BUILD 3
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -25,7 +26,7 @@
 #define BAY_DROP 1.0f        /* metres from the aircraft's origin down to where a bomb is let go */
 #define MAX_BOMBS 25
 
-typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_COUNT } StrikeId;
+typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_BOMBS, STRIKE_MISSILES, STRIKE_STRAFE, STRIKE_COUNT } StrikeId;
 
 typedef struct Strike
 {
@@ -35,11 +36,17 @@ typedef struct Strike
     float linger;        /* seconds the beacon stays after its countdown */
     float height, speed; /* the aircraft's, metres above the beacon and metres per second */
     float over;          /* when it is right above the beacon */
-    int bombs;
+    int bombs;           /* those that fall and are seen to */
+    int split;           /* missiles in each, let out `open` metres above the beacon; 0: it is a bomb that lands */
+    float open;
+    int rounds;          /* fired by the guns in place of bombs; release and near, row, side are then the rounds' */
     float release, release_step; /* when the first bomb leaves the aircraft, and the time between two */
     float land, land_step;       /* when the first bomb lands, and the time between two */
     float near, row;     /* metres past the beacon the first bomb lands at, and between two along the line */
     float side;          /* metres between the three columns the bombs fall in */
+    uint32_t flyby, flyby_stop;           /* sound events, on the aircraft */
+    uint32_t incoming, incoming_stop;     /* and under the beacon; the stop as the first lands, 0: that sound ends it itself */
+    float incoming_at;                    /* the clock the incoming one starts at, or as the call does if that is later */
     uint32_t type, bomb, impact, blast; /* the game's numbers for this mod's rows, filled in at start */
 } Strike;
 extern Strike g_strikes[STRIKE_COUNT];
@@ -55,6 +62,9 @@ typedef struct Call
 /* One bomb of a call: a straight line at an even speed from the aircraft to where it lands. */
 typedef struct Fall { float from[3], to[3], release, land; } Fall;
 
+/* Where the aircraft of a call is and which way its nose points. */
+typedef struct Flight { float at[3], forward[3]; } Flight;
+
 /* arc.c */
 typedef struct Round { float speed, gravity, drag, calibre, mass; } Round; /* m/s, times 9.82, -, mm, g */
 float ArcFall(const Round* r, float dx, float dz, float height, float* seconds);
@@ -68,6 +78,7 @@ void StrikesStart(HfMod* mod, const Call* call);
 void StrikesExplosion(HfMod* mod, const HfExplosionEvent* e);
 void StrikesClear(void);
 void BombFall(const Call* call, int n, Fall* out);
+void FlightAt(const Call* call, float clock, Flight* out);
 
 /* bomber.c */
 void BomberStart(HfMod* mod, const Call* call);
@@ -75,6 +86,14 @@ void BomberTick(HfMod* mod, float dt);
 void BomberClear(HfMod* mod);
 void BombLies(HfMod* mod, const float at[3], const float dir[3], float seconds);
 void BombLanded(HfMod* mod, uint32_t strike, const float at[3]);
+
+uint32_t MissileSeen(HfMod* mod, uint32_t unit, const float at[3], const float dir[3]); /* the unit it is drawn as; 0 starts one */
+void MissileGone(HfMod* mod, uint32_t unit);
+
+/* missiles.c */
+void MissileLaunched(const float beacon[3], const float ground[3]);
+void MissilesTick(HfMod* mod, float dt);
+void MissilesClear(HfMod* mod);
 
 /* rearm.c */
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading);

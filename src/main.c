@@ -218,6 +218,7 @@ static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
 {
     (void)e; (void)user;
     StrikesClear();
+    MissilesClear(mod);
     BomberClear(mod);
     RearmClear();
     g_body = g_dropped = 0;
@@ -239,6 +240,7 @@ static void Tick(HfMod* mod, float dt, void* user)
             if (g_begun[i][k].on && (g_begun[i][k].t += dt) > 30.0f) g_begun[i][k].on = 0; /* its countdown was never seen to end */
     TakeUses(mod);
     StrikesTick(mod, dt);
+    MissilesTick(mod, dt);
     BomberTick(mod, dt);
     RearmTick(mod, dt);
 }
