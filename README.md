@@ -35,10 +35,12 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **Published numbers:** codes, call-in times, uses, cooldowns, damage, armour penetration, radii, bomb speeds and the number of bombs.
 - **Chosen here, because nobody has published them:** the distance (6 m) and time (0.09 s) between two napalm bombs, the mini-nuke's 2 second fuse, and the aircraft's height (180 m), speed and way in and out.
 - **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build with the same settings and the Buzzard's own textures takes its place.
+- **Sounds:** the live fly-by, and the mini-nuke's fall and landing. The explosions sound like the older build's Eagle Napalm and Portable Hellbomb.
 - **Pilot voice lines** are not in: HellForge cannot read the file they are in.
 
 ## Known limits
 
+- The build edits the live game's two Buzzard sound files at fixed places, and copies its models. If a game update changes those files, HellForge refuses to build the mod until `hellforge-data.json` is brought up to date. It was made from Steam build 27243501.
 - Only solo play is worked out in full. In co-op each player's machine is told of a strike and the host's drops the bombs, which has not been tried with two players.
 - Raw game data in the spec means HellForge's mod sync asks friends to trust the mod.
 

@@ -75,7 +75,7 @@ static uint8_t Can(uint64_t t, uint64_t n) { (void)t; (void)n; return 1; }
 typedef struct Object { uint32_t head[4]; uint64_t resource; int alive; float pose[16]; } Object;
 static Object objects[256];
 static uint32_t n_objects;
-static int playing, posts;
+static int playing, posts, falls, landings;
 static HfGame game_object;
 static HfWwiseApi wwise;
 static Object* Of(uint32_t h) { return h >= 1 && h <= n_objects && objects[h - 1].alive ? &objects[h - 1] : NULL; }
@@ -105,7 +105,9 @@ static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
 {
     (void)w; (void)f;
     CHECK(o != NULL && ((Object*)o)->alive && ((Object*)o)->pose[12] > 0.9f);
-    playing += event == SOUND_FLYBY_START ? 1 : event == SOUND_FLYBY_STOP ? -1 : 100;
+    if (event == SOUND_NUKE_FALLING) falls++;
+    else if (event == SOUND_NUKE_LANDED) { landings++; CHECK(landings <= falls); }
+    else playing += event == SOUND_FLYBY_START ? 1 : event == SOUND_FLYBY_STOP ? -1 : 100;
     return (uint64_t)++posts;
 }
 static uint32_t Source(void* w, uint64_t u, uint32_t n) { (void)w; (void)n; return ((Object*)(uintptr_t)u)->head[2]; }
@@ -231,7 +233,8 @@ int main(void)
     Run(9);
     CHECK(shots == 26 && fabsf(landing[25].p[0] - 60.0f) < 1.0f && fabsf(landing[25].p[1] - 50.0f) < 1.0f && blasts == 1);
     CHECK(fabsf(nuke_at - began - 5.5f) < 0.2f);
-    CHECK(units == 7 && destroyed == 7 && posts == 4 && playing == 0); /* two aircraft with two guns each, and the bomb in the ground */
+    CHECK(units == 8 && destroyed == 8 && posts == 6 && falls == 1 && landings == 1 && playing == 0);
+    /* two aircraft with two guns each, the bomb in the ground and the one its sounds come from */
 
     puts("-- the last strike used: it rearms by itself");
     while (SLOT_USES(1) > 0) { Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f); Run(7); }

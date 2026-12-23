@@ -7,6 +7,8 @@
 #define APPROACH 1000.0f  /* metres before its first release it appears at, too far off to be seen appearing */
 #define GROW 0.4f         /* seconds it takes to grow there from a speck, and to shrink again as it leaves */
 #define SPECK 0.002f      /* never 0: the engine may drop a unit with no size */
+#define BURIED 4.0f       /* metres under the target the falling mini-nuke's sounds come from */
+#define FALLING_SECONDS 12.0f
 #define RUN_OUT 1.5f      /* seconds it flies on after its last bomb before it speeds away */
 
 typedef struct Bomber
@@ -19,8 +21,10 @@ typedef struct Bomber
     Call call;
 } Bomber;
 static Bomber g_bombers[8];
-typedef struct Lying { int active; uint32_t unit; float t; } Lying;
-static Lying g_lying[8];
+/* A bomb's unit that is only there for a while: the mini-nuke in the ground, or buried out of sight where one is about to
+ * land, for its sounds to come from. */
+typedef struct Lying { int active, falling; uint32_t unit; float t; } Lying;
+static Lying g_lying[16];
 
 typedef uint64_t (*SoundPost)(void* world, uint32_t event, void* object, uint64_t flags);
 typedef uint32_t (*SoundSource)(void* world, uint64_t unit, uint32_t node);
@@ -155,9 +159,42 @@ static void Remove(HfMod* mod, const Engine* e, Bomber* b)
     for (int i = 0; i < 3; i++) if (units[i] != 0 && e->unit(units[i]) != NULL) e->destroy(e->world, &units[i], 1);
 }
 
+static Lying* LieDown(HfMod* mod, const Engine* e, const float at[3], const float dir[3], float seconds)
+{
+    float rows[9];
+    if (!(e->can(UNIT_TYPE, BOMB_UNIT) & 0xFF))
+    {
+        HF_API(mod)->log(mod, "mini-nuke: its model is not loaded, so it is neither seen nor heard");
+        return NULL;
+    }
+    Facing(dir, rows);
+    for (size_t i = 0; i < sizeof g_lying / sizeof g_lying[0]; i++)
+    {
+        Lying* l = &g_lying[i];
+        if (l->active) continue;
+        *l = (Lying){.unit = Spawn(e, BOMB_UNIT, rows, at, 1.0f), .t = seconds};
+        l->active = l->unit != 0;
+        return l->active ? l : NULL;
+    }
+    return NULL;
+}
+
+/* The mini-nuke is heard falling from the moment the aircraft comes in, and its landing sound cuts that short. */
+static void HearFalling(HfMod* mod, const Call* call)
+{
+    static const float down[3] = {0.0f, 0.0f, -1.0f};
+    const float at[3] = {call->beacon[0], call->beacon[1], call->beacon[2] - BURIED};
+    Engine e;
+    Lying* l = EngineCalls(mod, &e) ? LieDown(mod, &e, at, down, FALLING_SECONDS) : NULL;
+    if (l == NULL) return;
+    l->falling = 1;
+    HF_API(mod)->log(mod, "mini-nuke: falling sound %llu (0: not played)", (unsigned long long)Sound(mod, &e, l->unit, SOUND_NUKE_FALLING));
+}
+
 void BomberStart(HfMod* mod, const Call* call)
 {
     const Strike* s = &g_strikes[call->strike];
+    if (call->strike == STRIKE_NUKE) HearFalling(mod, call);
     for (size_t i = 0; i < sizeof g_bombers / sizeof g_bombers[0]; i++)
     {
         if (g_bombers[i].active) continue;
@@ -232,20 +269,15 @@ void BomberTick(HfMod* mod, float dt)
 void BombLies(HfMod* mod, const float at[3], const float dir[3], float seconds)
 {
     Engine e;
-    const uint64_t name = BOMB_UNIT;
-    float rows[9];
-    if (!EngineCalls(mod, &e) || !(e.can(UNIT_TYPE, name) & 0xFF))
-    {
-        HF_API(mod)->log(mod, "mini-nuke: its model is not loaded, so it is not seen in the ground");
-        return;
-    }
-    Facing(dir, rows);
+    if (!EngineCalls(mod, &e)) return;
+    LieDown(mod, &e, at, dir, seconds);
     for (size_t i = 0; i < sizeof g_lying / sizeof g_lying[0]; i++)
     {
-        if (g_lying[i].active) continue;
-        g_lying[i].unit = Spawn(&e, name, rows, at, 1.0f);
-        g_lying[i].t = seconds;
-        g_lying[i].active = g_lying[i].unit != 0;
+        Lying* l = &g_lying[i];
+        if (!l->active || !l->falling || e.unit(l->unit) == NULL) continue;
+        l->falling = 0;
+        l->t = seconds + 1.0f; /* the landing sound's length */
+        HF_API(mod)->log(mod, "mini-nuke: landing sound %llu (0: not played)", (unsigned long long)Sound(mod, &e, l->unit, SOUND_NUKE_LANDED));
         return;
     }
 }
@@ -255,7 +287,11 @@ void BomberClear(HfMod* mod)
 {
     Engine e;
     if (EngineCalls(mod, &e))
+    {
         for (size_t i = 0; i < sizeof g_bombers / sizeof g_bombers[0]; i++) if (g_bombers[i].active) Remove(mod, &e, &g_bombers[i]);
+        for (size_t i = 0; i < sizeof g_lying / sizeof g_lying[0]; i++)
+            if (g_lying[i].active && e.unit(g_lying[i].unit) != NULL) e.destroy(e.world, &g_lying[i].unit, 1);
+    }
     memset(g_bombers, 0, sizeof g_bombers);
     memset(g_lying, 0, sizeof g_lying);
 }
