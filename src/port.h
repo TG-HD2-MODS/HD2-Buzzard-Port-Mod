@@ -15,7 +15,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 12
+#define PORT_BUILD 13
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -29,6 +29,9 @@
 #define GONE_AFTER 1000.0f   /* metres past the beacon it is taken away at */
 #define BAY_DROP 1.0f        /* metres from the aircraft's origin down to where a bomb is let go */
 #define MAX_BOMBS 25
+
+#define ROW_LIST 0x37CB600u /* game.dll: the vanilla stratagems' rows, by type */
+#define ROW_SIZE 400u
 
 typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_BOMBS, STRIKE_MISSILES, STRIKE_STRAFE, STRIKE_SMOKE, STRIKE_GAS, STRIKE_500KG, STRIKE_COUNT } StrikeId;
 
@@ -134,14 +137,15 @@ float SlotArrival(HfMod* mod, uint32_t type); /* seconds until the call last mad
 void RearmClear(void);
 void RearmLanded(void); /* the mission has begun for this player */
 
-int RearmStrikes(HfMod* mod); /* how many Buzzard strikes this player has with them */
+int RearmStrikes(HfMod* mod);
+int SmokeCarried(HfMod* mod); /* how many Buzzard strikes this player has with them */
 
 /* voice.c */
 void VoiceRead(const HfApi* hf, HfMod* mod);
 void VoiceTick(HfMod* mod, float dt);
 void VoiceStart(const Call* call);
 void VoiceRearm(int back); /* 0: the aircraft leaves to rearm, 1: it is back */
-void VoiceLanded(void);
+void VoiceLanded(HfMod* mod);
 void VoiceClear(void);
 int VoiceLibrary(const char* line, char* out, size_t size);
 

@@ -17,12 +17,20 @@
 #define PILOT_MIXER 0x0167059Bu
 #define BUS_LIVE 0x069E69C4u
 #define BUS_EAGLE_PILOT 0x6EBB0A06u
-#define DEFAULT_SOURCE 0x4148u /* in the WwiseWorld: its default source, heard everywhere (hellforge_globals.h) */
+#define DEFAULT_OBJECT 0x4148u /* in the WwiseWorld: a game object (u32) heard everywhere. Unlike a unit's source it is posted on as it is */
 #define SOUND_OK 1
 
 typedef int (*BankLoad)(const void* bank, uint32_t size, uint32_t* id);
 typedef uint64_t (*VoicePost)(void* world, uint32_t event, void* object, uint64_t flags);
-typedef void* (*VoiceObject)(void* world, uint32_t source);
+
+/* Mission Control's lines for the Orbital Smoke Strike, whose copies the strikes are: "Launching smokescreen." and "Deploying
+ * smokescreen.", two takes of each. VoiceTick has them stopped as they start. */
+static const uint32_t kStockLines[] = {0x06121EB5u, 0x06121EB6u, 0x589E1C81u, 0x589E1C82u};
+#define STOP 0 /* AkActionOnEventType_Stop */
+#define EVERYWHERE (~0ull) /* on any game object */
+#define CURVE_LINEAR 4
+
+typedef int (*EventAction)(uint32_t event, int action, uint64_t object, int32_t fade, int curve, uint32_t playing);
 
 static uint8_t* g_bank; /* the sound engine plays the lines from here, so it stays */
 static uint32_t g_size;
@@ -108,6 +116,12 @@ static BankLoad LoadCall(void)
     HMODULE wwise = GetModuleHandleW(L"wwise_pluginw64_release.dll");
     return wwise != NULL ? (BankLoad)(void*)GetProcAddress(wwise, "?LoadBankMemoryView@SoundEngine@AK@@YA?AW4AKRESULT@@PEBXIAEAI@Z") : NULL;
 }
+/* Does to every sound an event has started what the action says. */
+static EventAction ActionCall(void)
+{
+    HMODULE wwise = GetModuleHandleW(L"wwise_pluginw64_release.dll");
+    return wwise != NULL ? (EventAction)(void*)GetProcAddress(wwise, "?ExecuteActionOnEvent@SoundEngine@AK@@YA?AW4AKRESULT@@IW4AkActionOnEventType@12@_KHW4AkCurveInterpolation@@I@Z") : NULL;
+}
 #else /* the tests */
 typedef struct Found { FILE *main, *stream; } Found;
 extern int TestVoice(FILE** main, FILE** stream);
@@ -116,6 +130,8 @@ extern int TestLoad(const void* bank, uint32_t size, uint32_t* id);
 static int FindVoice(Found* out) { return TestVoice(&out->main, &out->stream); }
 static uint8_t* Allocate(uint32_t size) { return TestAllocate(size); }
 static BankLoad LoadCall(void) { return TestLoad; }
+extern int TestAction(uint32_t event, int action, uint64_t object, int32_t fade, int curve, uint32_t playing);
+static EventAction ActionCall(void) { return TestAction; }
 #endif
 
 /* The folder in a "path" line of Steam's list of libraries: \t\t"path"\t\t"D:\\Games\\Steam". 0: it is another line. */
@@ -172,10 +188,12 @@ static uint64_t Post(HfMod* mod, uint32_t event)
 {
     HfWwiseApi* api = hf_global_WwiseApi(mod);
     HfGame* game = hf_global_Game(mod);
-    if (api == NULL || api->post == NULL || api->source_object == NULL || game == NULL || game->wwise_world == NULL) return 0;
-    void* object = ((VoiceObject)api->source_object)(game->wwise_world, *(uint32_t*)((uint8_t*)game->wwise_world + DEFAULT_SOURCE));
-    if ((intptr_t)object == -1) return 0;
-    return ((VoicePost)api->post)(game->wwise_world, event, object, 0);
+    if (api == NULL || api->post == NULL || game == NULL || game->wwise_world == NULL) return 0;
+    uint32_t object = *(uint32_t*)((uint8_t*)game->wwise_world + DEFAULT_OBJECT);
+    static uint32_t logged;
+    if (object != logged) HF_API(mod)->log(mod, "pilot: speaks from sound object %08x", object);
+    logged = object;
+    return object != 0 ? ((VoicePost)api->post)(game->wwise_world, event, (void*)(uintptr_t)object, 0) : 0;
 }
 
 /* ---- what he says ------------------------------------------------------------------------------------------------ */
@@ -294,6 +312,15 @@ static void PassTick(HfMod* mod, Pass* p, float dt)
     if (gone >= (s->fuse != 0.0f ? 1u : 3u) && Random(2) == 0) Say(mod, SAY_HIT, (int)p->call.strike, 0);
 }
 
+static void StopStockLines(HfMod* mod)
+{
+    static EventAction act;
+    static int asked;
+    if (!asked) { asked = 1; act = ActionCall(); HF_API(mod)->log(mod, "Mission Control: the smoke strike's lines %s", act != NULL ? "are stopped" : "cannot be stopped"); }
+    if (act == NULL) return;
+    for (size_t i = 0; i < sizeof kStockLines / sizeof kStockLines[0]; i++) act(kStockLines[i], STOP, EVERYWHERE, 0, CURVE_LINEAR, 0);
+}
+
 /* A strike was called, by this player or another: everyone hears him. */
 void VoiceStart(const Call* call)
 {
@@ -309,9 +336,10 @@ void VoiceStart(const Call* call)
 
 void VoiceRearm(int back) { g_back = back; g_leaves = !back; }
 
-/* This player is on the ground for the first time in this mission. */
-void VoiceLanded(void)
+/* This player is on the ground: for the first time in this mission, or on the ship, where he has nothing to report. */
+void VoiceLanded(HfMod* mod)
 {
+    if (HF_API(mod)->game_state(mod) != HF_STATE_MISSION) return;
     if (!g_landed) g_arrives = ARRIVES_AFTER;
     g_landed = 1;
 }
@@ -331,6 +359,9 @@ void VoiceTick(HfMod* mod, float dt)
         if (g_passes[i].on) PassTick(mod, &g_passes[i], dt);
         flying |= g_passes[i].on;
     }
+    /* A call is seen a second after its beacon starts, and Mission Control's line may come before that. So with a Buzzard strike aboard it is kept
+     * quiet all along, unless someone brought a smoke strike it belongs to. */
+    if (flying || (hf->game_state(mod) == HF_STATE_MISSION && RearmStrikes(mod) > 0 && !SmokeCarried(mod))) StopStockLines(mod);
     if (g_arrives > 0.0f && (g_arrives -= dt) <= 0.0f && !g_called && RearmStrikes(mod) > 0) Say(mod, SAY_ARRIVE, -1, 0);
     if (flying || g_talking > 0.0f) return; /* a rearm begins as the last call is made, before he has dropped it */
     if (g_leaves) { g_leaves = 0; Say(mod, SAY_LEAVE, -1, 0); }

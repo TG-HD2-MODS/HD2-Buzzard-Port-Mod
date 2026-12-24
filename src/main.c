@@ -230,15 +230,15 @@ static void OnExplosion(HfMod* mod, const HfExplosionEvent* e, void* user)
 {
     (void)user;
     /* Buzzard Bomber learns its player the same way: the hellpod's own blast belongs to who was in it */
-    if (e->type == HELLPOD_BLAST) RearmLanded();
+    if (e->type == HELLPOD_BLAST) { RearmLanded(); VoiceLanded(mod); }
     if (e->type == HELLPOD_BLAST && e->owner != 0) g_dropped = e->owner;
     StrikesExplosion(mod, e);
 }
 
 static void OnLanded(HfMod* mod, const HfPlayerEvent* e, void* user)
 {
-    (void)mod; (void)user;
-    if (e->local) VoiceLanded();
+    (void)user;
+    if (e->local) VoiceLanded(mod);
 }
 
 static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)

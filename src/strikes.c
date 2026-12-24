@@ -449,6 +449,28 @@ void StrikesBlast(HfMod* mod, int strike, const BlastValues* v)
             (double)e->shockwave_radius, d != NULL ? d->standard_damage : -1, d != NULL ? d->durable_damage : -1);
 }
 
+/* Which part of a row names Mission Control's line is not known. These are the vanilla rows' numbers that the SDK does not name and
+ * that differ between four orbital strikes, for the log. */
+static void StockRows(HfMod* mod)
+{
+    static const uint32_t types[4] = {HF_STRATAGEM_ORBITAL_SMOKE_STRIKE, HF_STRATAGEM_ORBITAL_GAS_STRIKE, HF_STRATAGEM_ORBITAL_EMS_STRIKE, HF_STRATAGEM_ORBITAL_PRECISION_STRIKE};
+    static int done;
+    const HfApi* hf = HF_API(mod);
+    size_t size = 0;
+    uintptr_t game = hf->module_base("game.dll", &size);
+    uint32_t rows[4][ROW_SIZE / 4];
+    if (done || game == 0) return;
+    done = 1;
+    for (int t = 0; t < 4; t++)
+    {
+        uintptr_t row = 0;
+        if (hf->read(game + ROW_LIST + types[t] * 8u, &row, 8) != 0 || row == 0 || hf->read(row, rows[t], ROW_SIZE) != 0 || rows[t][0] != types[t]) return;
+    }
+    for (uint32_t i = 2; i < ROW_SIZE / 4; i++)
+        if (rows[0][i] != rows[1][i] || rows[0][i] != rows[2][i] || rows[0][i] != rows[3][i])
+            hf->log(mod, "row +0x%03x: smoke %08x, gas %08x, EMS %08x, precision %08x", i * 4, rows[0][i], rows[1][i], rows[2][i], rows[3][i]);
+}
+
 /* The countdown and the time the beacon stays, on the stratagem rows. They appear when a mission loads and are made anew for
  * each, so this looks every tick. */
 static void BeaconRows(HfMod* mod)
@@ -462,6 +484,7 @@ static void BeaconRows(HfMod* mod)
         hf->log(mod, "%s: beacon %.1f s and %.1f s after it, now %.1f s", s->title, (double)row->call_in_time, (double)row->linger, (double)s->call_in);
         row->call_in_time = s->call_in;
         row->linger = s->linger;
+        if (i == 0) StockRows(mod);
     }
 }
 

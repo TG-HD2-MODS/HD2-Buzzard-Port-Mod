@@ -17,8 +17,6 @@
 #define SLOT_SIZE 0x30u
 #define SLOT_COUNT_AT 0x7C0u
 #define SLOTS_MAX 32u
-#define ROW_LIST 0x37CB600u /* game.dll: the vanilla stratagems' rows, by type */
-#define ROW_SIZE 400u
 #define DELIVERY_REARM 7u
 #define CALLED_AFTER 10000000ull /* microseconds: a shorter cooldown on the Rearm's slot is not its own */
 
@@ -125,6 +123,20 @@ int RearmStrikes(HfMod* mod)
     if (record == NULL || *SlotCount(record) > SLOTS_MAX) return 0;
     for (uint32_t i = 0; i < *SlotCount(record); i++) n += StrikeOf(Slots(record)[i].type) != NULL;
     return n;
+}
+
+/* Whether any player of the mission brought one of the game's own smoke strikes. */
+int SmokeCarried(HfMod* mod)
+{
+    HfPlayerHistory* history = hf_global_PlayerHistory(mod);
+    if (history == NULL) return 0;
+    for (uint32_t i = 0; i < history->count && i < 64; i++)
+    {
+        uint8_t* record = (uint8_t*)history + (size_t)i * RECORD_SIZE;
+        for (uint32_t k = 0; k < *SlotCount(record) && k < SLOTS_MAX; k++)
+            if (Slots(record)[k].type == HF_STRATAGEM_ORBITAL_SMOKE_STRIKE || Slots(record)[k].type == HF_STRATAGEM_EAGLE_SMOKE_STRIKE) return 1;
+    }
+    return 0;
 }
 
 /* The game adds a cooldown to the time the call arrives, so the slot holds that time, with whatever a mission does to it. */

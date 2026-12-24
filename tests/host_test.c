@@ -185,16 +185,17 @@ static const float* WorldPose(uint32_t h, int32_t n)
     return w;
 }
 /* the pilot: what he said and when */
-static Object radio;
+#define RADIO ((void*)(uintptr_t)0x0DEF) /* the world's own sound object: posted on as it is */
 static struct { uint32_t event; float at; } said[256];
 static int n_said, voice_loads, voice_missing;
 static const uint8_t* voice_bank;
 static uint32_t voice_size;
-static uint32_t GameState(HfMod* m) { (void)m; return HF_STATE_MISSION; }
+static uint32_t state = HF_STATE_MISSION;
+static uint32_t GameState(HfMod* m) { (void)m; return state; }
 static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
 {
     (void)w; (void)f;
-    if (o == &radio)
+    if (o == RADIO)
     {
         CHECK(voice_loads == 1);
         said[n_said % 256].event = event;
@@ -215,7 +216,7 @@ static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
     return (uint64_t)++posts;
 }
 static uint32_t Source(void* w, uint64_t u, uint32_t n) { (void)w; (void)n; return ((Object*)(uintptr_t)u)->head[2]; }
-static void* SourceObject(void* w, uint32_t s) { (void)w; return s == 0x0DEFu ? (void*)&radio : Of(s); }
+static void* SourceObject(void* w, uint32_t s) { (void)w; return s == 0x0DEFu ? (void*)(intptr_t)-1 : Of(s); } /* a world's object is no source */
 static void Pose(uint32_t h, int32_t n, const float* p) { (void)n; CHECK(Of(h) != NULL); memcpy(Of(h)->pose, p, 64); }
 static void Update(void* w, void* u) { (void)w; (void)u; }
 static void Destroy(void* w, const uint32_t* u, uint32_t n) { (void)w; for (uint32_t i = 0; i < n; i++) { CHECK(Of(u[i]) != NULL); Of(u[i])->alive = 0; destroyed++; } }
@@ -469,6 +470,17 @@ uint8_t* TestAllocate(uint32_t size) { uint8_t* p = aligned_alloc(16, (size + 15
 int TestLoad(const void* b, uint32_t size, uint32_t* id);
 int TestLoad(const void* b, uint32_t size, uint32_t* id) { voice_loads++; voice_bank = b; voice_size = size; *id = 1; return 1; }
 
+static int hushed; /* times the stock lines were stopped */
+static float hushed_at;
+int TestAction(uint32_t event, int action, uint64_t object, int32_t fade, int curve, uint32_t playing);
+int TestAction(uint32_t event, int action, uint64_t object, int32_t fade, int curve, uint32_t playing)
+{
+    CHECK((event == 0x06121EB5u || event == 0x06121EB6u || event == 0x589E1C81u || event == 0x589E1C82u) && action == 0 && object == ~0ull && fade == 0 && playing == 0);
+    hushed++;
+    hushed_at = now_s;
+    return 1;
+}
+
 static void CheckBank(void)
 {
     const uint8_t* p = voice_bank, * end = voice_bank + voice_size, * didx = NULL, * data = NULL, * hirc = NULL;
@@ -575,6 +587,11 @@ int main(void)
     CHECK(VoiceLibrary("\t\t\"path\"\t\t\"D:\\\\Games\\\\Steam\"\n", folder, sizeof folder) == 1 && !strcmp(folder, "D:\\Games\\Steam"));
     CHECK(!VoiceLibrary("\t\t\"label\"\t\t\"\"\n", folder, sizeof folder) && !VoiceLibrary("\t\"path\"\t\"cut", folder, sizeof folder) && !VoiceLibrary("\"path\" \"D:\\\\0123456789\"", folder, 8));
     HfPlayerEvent down = {{sizeof down, HF_ON_PLAYER_SPAWN, 0}, .local = 1};
+    state = HF_STATE_SHIP; /* walking about the ship is no landing */
+    listeners[HF_ON_PLAYER_SPAWN](MOD, &down.info, NULL);
+    Run(8);
+    CHECK(n_said == 0);
+    state = HF_STATE_MISSION;
     listeners[HF_ON_PLAYER_SPAWN](MOD, &down.info, NULL);
     Run(5);
     CHECK(n_said == 0);
@@ -583,6 +600,14 @@ int main(void)
 
     puts("-- napalm: 25 bombs in three columns, the aircraft from behind the thrower");
     float began = now_s;
+    CHECK(hushed > 0 && now_s - hushed_at < 0.1f); /* a Buzzard strike is aboard and no smoke strike of the game's: kept quiet all along */
+    uint32_t carried = SLOT_TYPE(0);
+    SLOT_TYPE(0) = HF_STRATAGEM_ORBITAL_SMOKE_STRIKE; /* her line has its place then */
+    hushed = 0;
+    Run(1);
+    CHECK(hushed == 0);
+    SLOT_TYPE(0) = carried;
+    began = now_s;
     waiting = 3;
     most_y = -1e9f; least_y = 1e9f;
     Throw(STRIKE_NAPALM, 100.0f, 110.0f, 810.0f);

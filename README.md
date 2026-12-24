@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 12)
+# Buzzard Port (Pre-Release Build 13)
 
-Pre-Release Build 12. Testing: the Buzzard's pilot speaks on the radio.
+Pre-Release Build 13. Testing: the Buzzard's pilot speaks on the radio, and Mission Control no longer calls out a smokescreen.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -68,6 +68,7 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 - He says each line once before he repeats any. In co-op everyone hears him answer and drop; the rest is for each player's own Buzzard.
 - He goes out on the Eagle pilot's radio channel, so the game's voice volume counts for him too.
 - He speaks English, whatever the game's language. There are no subtitles.
+- Mission Control's "Launching smokescreen" and "Deploying smokescreen" are kept quiet while you carry a Buzzard strike, since the strikes are copies of the Orbital Smoke Strike. If anyone in the mission brought a smoke strike of the game's own, only while a Buzzard strike is under way. Its subtitle may still show.
 - If HELLDIVERS 2 is not found in Steam he stays silent and the strikes work as ever. The mod's log says which line was said and what its words are.
 
 ## Change them in the HellForge editor
@@ -107,7 +108,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 ## To-do list
 
-- [ ] Buzzard voicelines (build 12 adds them; to be checked in the game)
+- [ ] Buzzard voicelines (build 13 adds them; to be checked in the game)
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
