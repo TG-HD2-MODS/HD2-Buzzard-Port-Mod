@@ -2,7 +2,7 @@
 
 Pre-Release Build 8. Testing: the Pursuit Missile Strike's burst looks the same on every call.
 
-Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
+Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,

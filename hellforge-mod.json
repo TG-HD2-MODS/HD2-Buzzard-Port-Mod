@@ -7,6 +7,6 @@
   "gameplay": true,
   "code": {
     "dll": "buzzard_port.dll",
-    "sdk": 17
+    "sdk": 23
   }
 }
