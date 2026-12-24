@@ -1,6 +1,6 @@
-# Buzzard, Official Port (Build 4)
+# Buzzard, Official Port (Build 5)
 
-Build 4. Testing: strikes land as the countdown ends on missions that change call-in times.
+Build 5. Testing: the pursuit missiles as in the live game, first hits at the beacon, and the live damage numbers.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
@@ -24,10 +24,10 @@ them are in this repository. It is a separate mod from Buzzard Bomber, and both 
 | Napalm Barrage | up left left right down down | 11 s | 2 | 45 s |
 | 200kg Bombing Run* | up left right right down down | 11 s | 2 | 45 s |
 | Pursuit Missile Strike* | up left left down up right | 10 s | 2 | 45 s |
-| Heavy Strafing Run* | up left right left up down | 9 s | 2 | 45 s |
+| Heavy Strafing Run* | up left right left up down | 9 s | 3 | 45 s |
 | Buzzard Rearm | up left down right up up | at once | unlimited | 300 s |
 
-\* These three are in the live game's files but not yet in play, so their codes, times, uses and damage are not known. Those here are this mod's own.
+\* These three are in the live game's files but not yet in play, so their codes and call-in times are not known. Those here are this mod's own.
 
 Some missions make call-in times longer or shorter. Every strike follows the countdown the mission really has.
 
@@ -35,18 +35,20 @@ These are a ship's with no upgrades. `SHIP_UPGRADES` in `src/port.h` gives the u
 cooldown of 22.5 s and a rearm of 240 s.
 
 - **Mini-Nuke Strike:** one bomb. It hits for 2,000, sticks in the ground, and goes off 0.7 seconds later, as the countdown ends, for 10,000 damage out to 17 m, falling away to 25 m, with a shockwave to 45 m.
-- **Napalm Barrage:** 25 bombs in three columns 14 m apart, from 10 m before the beacon to 25 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
-- **200kg Bombing Run:** 18 bombs in three columns 16 m apart, from 20 m before the beacon to 40 m past it.
-- **Pursuit Missile Strike:** one case, which opens 100 m above the beacon and lets out 24 missiles. They spread out, then turn to the enemies within 60 m of the beacon, shared out among them, bigger ones first. With no enemy there they come down around the beacon.
-- **Heavy Strafing Run:** the aircraft dives and fires 26 autocannon rounds from its two guns in 1.33 seconds, along a line from 25 m before the beacon to 35 m past it.
+- **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 38 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
+- **200kg Bombing Run:** 25 bombs in three columns 16 m apart, from the beacon to 63 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
+- **Pursuit Missile Strike:** 12 cases, which burst one after another 90 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they come down around the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
+- **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 60 m past it. Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
 
 ## What is the live game's and what is not
 
 - **The Mini-Nuke's and the Barrage's published numbers:** codes, call-in times, uses, cooldowns, damage, armour penetration, radii, bomb speeds and the number of bombs.
+- **The other three's numbers:** uses, cooldowns, damage, armour penetration, demolition, radii and the number of bombs, cases and rounds are from the community's list of the live game's stats.
 - **Measured from a recording of the live game:** the way in from behind the thrower, the aircraft's height (170 m for the Mini-Nuke, 200 m for the Barrage) and speed (170 and 110 m/s), where and when each bomb leaves it and lands, and the mini-nuke's 0.7 second fuse. These are close, not exact.
 - **The other three, from the live game's files:** names, descriptions, icons, the missile's model, their fly-by, incoming, gun and blast sounds, and the strafing rounds' blast. The older build already has the 200kg bomb's blast (it is the Eagle Airstrike's) and the missile's (the W.A.S.P. launcher's). When the launch, the guns and the bombs come is taken from their sounds.
-- **The other three, filled in by this mod:** everything in the table above, the number of bombs, missiles and rounds, their pattern and the strafing dive. Their damage is that of the closest vanilla weapon: the Eagle Airstrike with 1.7 times the blast damage and 1.35 times the radius, the W.A.S.P. launcher as it is, and the EXO-49's autocannon with twice the damage and 1.5 times the radius. The missile's model is 12 cm long, so it is drawn 8 times its size.
+- **The Pursuit Missile Strike's look, from a recording of the live game:** the line of bursts, the time between them, and about 4 missiles from each. How far the line runs and how high it bursts are estimates.
+- **The other three, filled in by this mod:** their codes and call-in times, the bombing run's and the strafing run's pattern, the strafing dive, and how the missiles steer. The missile's model is 12 cm long, so it is drawn 8 times its size.
 - **Bombs:** the model is the one the live strikes use. It is drawn at 1.5 times its size, which is how it looks in the recording.
 - **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build takes its place, with the Buzzard's own textures and the same values in all 35 settings they share. The live one has 10 more.
 - **Explosions:** the napalm and the mini-nuke play the effects the live strikes' packages hold, which the older build has too.

@@ -93,7 +93,8 @@ uint32_t MissileSeen(HfMod* mod, uint32_t unit, const float at[3], const float d
 void MissileGone(HfMod* mod, uint32_t unit);
 
 /* missiles.c */
-void MissileLaunched(const float beacon[3], const float ground[3]);
+void MissilesStart(const Call* call);
+void MissileLaunched(const float ground[3]);
 void MissilesTick(HfMod* mod, float dt);
 void MissilesClear(HfMod* mod);
 

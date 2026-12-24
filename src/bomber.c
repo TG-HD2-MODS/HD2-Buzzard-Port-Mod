@@ -248,15 +248,16 @@ static uint64_t BuriedSound(HfMod* mod, const Engine* e, Bomb* bomb, const float
     return 0;
 }
 
-/* The case of pursuit missiles opens: it is gone, with a burst of smoke. */
-static void Open(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], const float beacon[3])
+/* A case of pursuit missiles bursts: it is gone, with a flash and smoke, and is heard from the ground under it. */
+static void Open(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], float ground, int first)
 {
     const HfApi* hf = HF_API(mod);
+    const float under[3] = {at[0], at[1], ground};
     HfEffect smoke = {.size = sizeof smoke, .particles = MISSILE_SMOKE, .position = {at[0], at[1], at[2]}};
     uint32_t shown = 0;
-    uint64_t heard = bomb->unit != 0 ? BuriedSound(mod, e, bomb, beacon, SOUND_MISSILES_OPEN) : 0;
+    uint64_t heard = bomb->unit != 0 ? BuriedSound(mod, e, bomb, under, SOUND_MISSILES_OPEN) : 0;
     if (hf->size >= offsetof(HfApi, play_effect) + sizeof hf->play_effect && hf->play_effect != NULL) shown = hf->play_effect(mod, &smoke);
-    hf->log(mod, "missiles: the case opens, sound %llu, smoke %u (0: none)", (unsigned long long)heard, shown);
+    if (first) hf->log(mod, "missiles: the first case opens, sound %llu, smoke %u (0: none)", (unsigned long long)heard, shown);
     TakeBomb(e, bomb);
 }
 
@@ -273,7 +274,7 @@ static void MoveBombs(HfMod* mod, const Engine* e, Bomber* b)
         if (bomb->over) continue;
         BombFall(&b->call, i, &f);
         if (now < f.release) continue;
-        if (s->split != 0 && now >= f.land) { Open(mod, e, bomb, f.to, b->call.beacon); continue; }
+        if (s->split != 0 && now >= f.land) { Open(mod, e, bomb, f.to, b->call.beacon[2], i == 0); continue; }
         if (now > f.land + MISSED) { TakeBomb(e, bomb); continue; }
         float part = (now - f.release) / (f.land - f.release), line[3], at[3], length = 0.0f, rows[9];
         for (int k = 0; k < 3; k++) { line[k] = f.to[k] - f.from[k]; at[k] = f.from[k] + line[k] * part; length += line[k] * line[k]; }
@@ -314,7 +315,7 @@ void BombLanded(HfMod* mod, uint32_t strike, const float at[3])
     for (size_t i = 0; i < sizeof g_bombers / sizeof g_bombers[0]; i++)
     {
         Bomber* b = &g_bombers[i];
-        if (!b->active || b->call.strike != strike) continue;
+        if (!b->active || b->call.strike != strike || g_strikes[strike].split != 0) continue; /* a case is gone as it opens */
         for (int n = 0; n < g_strikes[strike].bombs; n++)
         {
             Fall f;

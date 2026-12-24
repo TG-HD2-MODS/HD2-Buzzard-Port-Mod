@@ -1,18 +1,22 @@
 /* The pursuit missiles' steering. Each is one of the game's own projectiles, turned a little every tick by writing its velocity
  * in the game's projectile pool (Buzzard Bomber's method, for game build 25480438 only), with the missile's model drawn on it.
- * A missile first veers off as it was launched, then turns to an enemy near the beacon that the fewest others are after, or to
- * its own place on the ground when there is none. */
+ * A missile first flies as it was launched, then turns to the enemy that the fewest others are after, or to its own place on the
+ * ground when there is none. Enemies are looked for near the beacon and along the line the cases burst in. */
 #include "port.h"
 #include "targets.h"
 
-#define TURN 2.618f          /* radians a second: 150 degrees */
+#define TURN 4.19f           /* radians a second: 240 degrees */
 #define CONE 0.0f            /* cosine of the half-angle ahead of a missile that it looks in */
-#define VEER 0.35f           /* seconds it flies as launched */
+#define VEER 0.25f           /* seconds it flies as launched */
 #define AIM_HEIGHT 1.0f
-#define NEAR_BEACON 60.0f    /* metres around the beacon that enemies are looked for in */
+#define NEAR_LINE 60.0f      /* metres around the beacon, and to either side of the line of bursts, that enemies are looked for in */
+#define REACH 130.0f         /* one further than this is only gone for when those nearer have two missiles more after them */
+#define LOB_FROM 40.0f       /* metres along the ground from which on it keeps height, to come down on its target from above, */
+#define LOB_RISE 0.45f       /* this much for each further metre */
+#define LOB_MOST 55.0f
 #define LOOK_EVERY 0.15f
 #define LIFE 10.0f
-#define MAX_SHOTS 64
+#define MAX_SHOTS 128        /* two strikes of 48 */
 #define MAX_TARGETS 256
 
 /* the projectile pool */
@@ -33,7 +37,7 @@ static Shot g_shots[MAX_SHOTS];
 static uint32_t g_shot_count;
 static Launched g_launched[MAX_SHOTS]; /* fired, not yet seen in the pool; oldest first */
 static uint32_t g_launched_count;
-static float g_beacon[3], g_look;
+static float g_beacon[3], g_heading[2], g_line, g_look; /* g_line: metres from the first burst to the last */
 static uintptr_t g_pool;
 static uint32_t g_counter;
 static int g_logged;
@@ -82,19 +86,23 @@ static void Look(HfMod* mod)
     const HfApi* hf = HF_API(mod);
     g_target_count = 0;
     if (hf->size < offsetof(HfApi, find_entities) + sizeof hf->find_entities || hf->find_entities == NULL) return;
-    HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_HOSTILE | HF_FIND_NEUTRAL, .centre = {g_beacon[0], g_beacon[1], g_beacon[2]}, .radius = NEAR_BEACON};
+    HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_HOSTILE | HF_FIND_NEUTRAL, .radius = 0.5f * g_line + NEAR_LINE,
+                       .centre = {g_beacon[0] + 0.5f * g_line * g_heading[0], g_beacon[1] + 0.5f * g_line * g_heading[1], g_beacon[2]}};
     uint32_t n = hf->find_entities(mod, &q, found, MAX_TARGETS), closed_count = Closed(mod, closed, 256);
     for (uint32_t i = 0; i < n; i++)
     {
         int tier = Tier(found[i].resource), gone = 0;
         for (uint32_t k = 0; k < closed_count; k++) gone |= closed[k] == found[i].entity;
         if (tier == 0 || gone) continue;
+        float x = found[i].position[0] - g_beacon[0], y = found[i].position[1] - g_beacon[1], along = x * g_heading[0] + y * g_heading[1];
+        along = along < 0.0f ? 0.0f : along > g_line ? g_line : along;
+        if (hypotf(x - along * g_heading[0], y - along * g_heading[1]) > NEAR_LINE) continue;
         Target* t = &g_targets[g_target_count++];
         *t = (Target){found[i].entity, tier, {found[i].position[0], found[i].position[1], found[i].position[2] + AIM_HEIGHT}};
     }
     if (g_logged) return;
     g_logged = 1;
-    hf->log(mod, "missiles: %u entities near the beacon, %u of them to aim at", n, g_target_count);
+    hf->log(mod, "missiles: %u entities around the line of bursts, %u of them to aim at", n, g_target_count);
 }
 
 static const Target* Find(uint32_t entity)
@@ -103,7 +111,8 @@ static const Target* Find(uint32_t entity)
     return NULL;
 }
 
-/* The target ahead that the fewest other missiles are after; of those the biggest, then the nearest. */
+/* The target ahead that the fewest other missiles are after; of those the biggest, then the nearest. One out of reach counts as if
+ * two more were after it. */
 static const Target* Choose(const Shot* s, const float at[3], const float v[3])
 {
     const Target* best = NULL;
@@ -115,7 +124,7 @@ static const Target* Choose(const Shot* s, const float at[3], const float v[3])
         float far = Length(to), others = 0.0f;
         if (far < 0.5f || to[0] * v[0] + to[1] * v[1] + to[2] * v[2] < CONE * far * speed) continue;
         for (uint32_t k = 0; k < g_shot_count; k++) others += &g_shots[k] != s && g_shots[k].target == t->entity;
-        float score = others * 10000.0f - (float)t->tier * 1000.0f + (far < 900.0f ? far : 900.0f);
+        float score = (others + (far > REACH ? 2.0f : 0.0f)) * 10000.0f - (float)t->tier * 1000.0f + (far < 900.0f ? far : 900.0f);
         if (best == NULL || score < best_score) { best = t; best_score = score; }
     }
     return best;
@@ -134,11 +143,20 @@ static void Turn(float v[3], const float to[3], float angle)
     for (int k = 0; k < 3; k++) v[k] = a * v[k] + b * to[k] / far * speed;
 }
 
+/* A strike of missiles is on its way: where they look for enemies. */
+void MissilesStart(const Call* call)
+{
+    const Strike* s = &g_strikes[call->strike];
+    memcpy(g_beacon, call->beacon, sizeof g_beacon);
+    g_heading[0] = call->hx;
+    g_heading[1] = call->hy;
+    g_line = s->near + s->row * (float)(s->bombs - 1);
+}
+
 /* A missile was fired: where it goes when it finds nobody. */
-void MissileLaunched(const float beacon[3], const float ground[3])
+void MissileLaunched(const float ground[3])
 {
     if (g_launched_count == MAX_SHOTS) return;
-    memcpy(g_beacon, beacon, sizeof g_beacon);
     memcpy(g_launched[g_launched_count++].ground, ground, 3 * sizeof(float));
 }
 
@@ -196,8 +214,10 @@ static int Steer(HfMod* mod, Shot* s, uint32_t type, float dt)
     if (target != NULL) memcpy(aim, target->at, sizeof aim);
     else if (s->has_ground) memcpy(aim, s->ground, sizeof aim);
     else return 1;
-    const float to[3] = {aim[0] - f[0], aim[1] - f[1], aim[2] - f[2]};
+    float to[3] = {aim[0] - f[0], aim[1] - f[1], aim[2] - f[2]};
     if (target == NULL && to[2] > 0.0f) return 1; /* past its place on the ground */
+    float lob = (hypotf(to[0], to[1]) - LOB_FROM) * LOB_RISE;
+    to[2] += lob < 0.0f ? 0.0f : lob > LOB_MOST ? LOB_MOST : lob;
     Turn(f + 3, to, TURN * (dt > 0.0f && dt < 0.25f ? dt : 1.0f / 60.0f));
     memcpy((void*)(flight + 0x0C), f + 3, 3 * sizeof(float)); /* the bytes just read, so they can be written */
     return 1;

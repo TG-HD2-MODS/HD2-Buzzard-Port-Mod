@@ -84,6 +84,7 @@ static void Begin(HfMod* mod, const Call* call)
             g_waiting[i].call = *call;
             return;
         }
+    if (call->strike == STRIKE_MISSILES) MissilesStart(call);
     BomberStart(mod, call);
     if (IsHost(mod)) StrikesStart(mod, call);
 }

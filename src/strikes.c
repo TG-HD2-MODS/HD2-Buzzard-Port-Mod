@@ -34,7 +34,14 @@
 #define MUZZLE_AHEAD 0.302f
 #define MUZZLE_UP (-0.454f)
 
-#define SPREAD_GROUND 30.0f /* metres from under the case to where the furthest comes down that finds no enemy */
+/* The missiles' cases, as a recording of the live game shows them: one burst after another in a line from the beacon on. */
+#define CASES 12
+#define CASE_EVERY 0.22f    /* seconds between two bursts */
+#define CASE_FALLS 1.35f    /* seconds a case falls for */
+#define CASE_OPEN 90.0f     /* metres above the beacon it bursts at */
+#define CASE_LEAN 0.5f      /* radians off straight down its missiles leave at */
+#define SPREAD_GROUND 40.0f /* metres the furthest missile that finds no enemy comes down from the middle of them all, */
+#define SPREAD_AHEAD 12.0f  /* which is this far past the beacon, so that the first come down ahead of it */
 
 /* The strafing run's burst. */
 #define STRAFE_ROUNDS 50 /* two guns, each 1,500 a minute */
@@ -63,10 +70,11 @@ Strike g_strikes[STRIKE_COUNT] = {
                       .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 2.5f, .side = 16.0f,
                       .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                       .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -0.55f - 9.0f},
-    /* One case, as the live game's sounds have one launch and one airburst. */
+    /* The first case leaves as the launch is heard in the fly-by. */
     [STRIKE_MISSILES] = {.title = "Buzzard Pursuit Missile Strike", .uses = OTHER_USES, .cooldown = 45.0f, .call_in = 10.0f, .linger = 2.5f,
-                         .height = 200.0f, .speed = 110.0f, .over = LAUNCH + 1.0f, .bombs = 1, .split = 24, .open = 100.0f, .release = LAUNCH,
-                         .land = LAUNCH + 1.1f, .flyby = SOUND_MISSILES_FLYBY_START, .flyby_stop = SOUND_MISSILES_FLYBY_STOP,
+                         .height = 200.0f, .speed = 110.0f, .over = LAUNCH + 1.0f, .bombs = CASES, .split = 4, .open = CASE_OPEN, .release = LAUNCH,
+                         .release_step = CASE_EVERY, .land = LAUNCH + CASE_FALLS, .land_step = CASE_EVERY, .near = FIRST_AT,
+                         .row = 110.0f * CASE_EVERY, .flyby = SOUND_MISSILES_FLYBY_START, .flyby_stop = SOUND_MISSILES_FLYBY_STOP,
                          .incoming = SOUND_MISSILES_INCOMING, .incoming_stop = SOUND_MISSILES_INCOMING_STOP, .incoming_at = LAUNCH - 3.5f},
     /* its height is the one it opens fire at: it dives while it does (FlightAt) */
     [STRIKE_STRAFE] = {.title = "Buzzard Heavy Strafing Run", .uses = STRAFE_USES, .cooldown = 45.0f, .call_in = 9.0f, .linger = 2.5f,
@@ -542,7 +550,8 @@ static int DropBomb(HfMod* mod, const Sortie* s)
     return 1;
 }
 
-/* A falling case opens: its missiles go out to all sides, and missiles.c steers them. 0: not yet, or tried again. */
+/* A falling case bursts: its missiles go down and out to all sides, and missiles.c steers them. Each has a place on the ground
+ * around the beacon, for when it finds no enemy. 0: not yet, or tried again. */
 static int LetOut(HfMod* mod, const Sortie* s)
 {
     const HfApi* hf = HF_API(mod);
@@ -551,16 +560,16 @@ static int LetOut(HfMod* mod, const Sortie* s)
     Fall f;
     BombFall(&s->call, from_case, &f);
     if (s->call.clock < f.land) return 0;
-    /* the further out one is to land, the wider it starts: 35 to 70 degrees off straight down */
-    float part = sqrtf(((float)which + 0.5f) / (float)st->split), off = 0.6f + 0.62f * part;
-    float turn = 2.3999632f * (float)which + 0.3f * Scatter(s->call.seed, (uint32_t)s->next + 300u);
-    float x = cosf(turn), y = sinf(turn);
-    const float dir[3] = {sinf(off) * x, sinf(off) * y, -cosf(off)};
+    float off = CASE_LEAN + 0.1f * Scatter(s->call.seed, (uint32_t)s->next + 200u);
+    float turn = 6.2831853f * (float)which / (float)st->split + 1.6f * Scatter(s->call.seed, (uint32_t)from_case + 300u);
+    const float dir[3] = {sinf(off) * cosf(turn), sinf(off) * sinf(turn), -cosf(off)};
     const float from[3] = {f.to[0] + dir[0], f.to[1] + dir[1], f.to[2] + dir[2]};
-    const float ground[3] = {f.to[0] + SPREAD_GROUND * part * x, f.to[1] + SPREAD_GROUND * part * y, s->call.beacon[2]};
+    float out = SPREAD_GROUND * sqrtf(((float)s->next + 0.5f) / (float)(st->bombs * st->split)), around = 2.3999632f * (float)s->next;
+    float ahead = SPREAD_AHEAD + out * cosf(around), aside = out * sinf(around);
+    const float ground[3] = {s->call.beacon[0] + ahead * s->call.hx + aside * s->call.hy, s->call.beacon[1] + ahead * s->call.hy - aside * s->call.hx, s->call.beacon[2]};
     int r = hf->spawn_projectile(mod, st->bomb, from, dir);
     if (r == HF_ACT_WAITING) return 0;
-    if (r != 0) MissileLaunched(s->call.beacon, ground);
+    if (r != 0) MissileLaunched(ground);
     if (s->next == 0) hf->log(mod, "%s: first missile answered %d at clock %.2f", st->title, r, (double)s->call.clock);
     if (r == 0) hf->log(mod, "%s: missile %d refused: %s", st->title, s->next, hf->last_log(mod));
     return 1;
