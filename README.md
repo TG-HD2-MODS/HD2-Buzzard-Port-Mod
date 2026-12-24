@@ -66,7 +66,6 @@ cooldown of 22.5 s and a rearm of 240 s.
 
 ## Known limits
 
-- The build edits the live game's five Buzzard sound files at fixed places, and copies its models. If a game update changes those files, HellForge refuses to build the mod until `hellforge-data.json` is brought up to date. It was made from Steam build 27243501.
 - Only solo play is worked out in full. In co-op each player's machine is told of a strike and the host's drops the bombs, which has not been tried with two players.
 - The missiles are steered through the game's memory, at places known for game build 25480438 only.
 - Raw game data in the spec means HellForge's mod sync asks friends to trust the mod.
