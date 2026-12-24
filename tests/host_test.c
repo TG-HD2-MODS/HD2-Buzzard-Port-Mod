@@ -29,9 +29,6 @@ static uint8_t* history, * user_object;
 static HfMotionManager motion;
 static uint8_t descriptor[2][0x20];
 static void* descriptors[2] = {descriptor[0], descriptor[1]}; /* the thrower and a beacon ball */
-static HfStratagemBallManager balls;
-static uint8_t ball_record[40];
-static void* ball_descriptors[1] = {descriptor[1]};
 static HfFn_UseListStratagem use_list;
 static int hidden, used, landed_drawn;
 static uint8_t position[2 * 0xA4];
@@ -198,12 +195,10 @@ static uintptr_t Global(HfMod* m, const char* n)
 {
     (void)m;
     static void* cell[8];
-    static void* ball_cell = &balls;
     static void* engine_cell = engine_api;
     static void* pool_cell = pool;
     if (!strcmp(n, "ProjectileSystem")) return (uintptr_t)&pool_cell;
     if (!strcmp(n, "EngineApi")) return (uintptr_t)&engine_cell;
-    if (!strcmp(n, "StratagemBallManager")) return (uintptr_t)&ball_cell;
     void* o = !strcmp(n, "Clock") ? (void*)&game_clock : !strcmp(n, "PlayerHistory") ? history : !strcmp(n, "LocalUser") ? user_object
         : !strcmp(n, "MotionManager") ? (void*)&motion : !strcmp(n, "WwiseApi") ? (void*)&wwise : !strcmp(n, "Game") ? (void*)&game_object : NULL;
     int i = n[0] == 'C' ? 0 : n[0] == 'P' ? 1 : n[0] == 'L' ? 2 : n[0] == 'M' ? 3 : n[0] == 'W' ? 4 : 5;
@@ -266,7 +261,7 @@ static void Run(float seconds)
             if (!landing[i].on || landing[i].at_s > now_s) continue;
             landing[i].on = 0;
             for (uint32_t k = 0; k < n_objects; k++) /* the drawn bomb is there when its blast is */
-                if (objects[k].alive && objects[k].resource == BOMB_UNIT && hypotf(objects[k].pose[9] - landing[i].p[0], objects[k].pose[10] - landing[i].p[1]) < 8.0f
+                if (objects[k].alive && objects[k].resource == BOMB_UNIT && hypotf(objects[k].pose[9] - landing[i].p[0], objects[k].pose[10] - landing[i].p[1]) < 9.0f
                     && fabsf(objects[k].pose[11] - landing[i].p[2]) < 9.0f) { landed_drawn++; break; }
             HfExplosionEvent e = {{sizeof e, HF_ON_EXPLOSION, 0}};
             e.type = landing[i].type;
@@ -311,6 +306,7 @@ static void Throw(uint32_t strike, float x, float y, float z)
 
 int main(void)
 {
+    static const float column[3] = {0.0f, 1.0f, -1.0f}; /* middle, right, left */
     mod_object.hf = &api;
     game = calloc(1, 0x3800000);
     history = calloc(1, sizeof(HfPlayerHistory));
@@ -329,7 +325,6 @@ int main(void)
     world_table[0x278 / 8] = (uintptr_t)Create; world_table[0x338 / 8] = (uintptr_t)Link;
     motion.count = 2; motion.descriptors = descriptors; motion.positions = position;
     *(uint32_t*)(descriptor[0] + 8) = 77; descriptor[0][0x14] = 1; *(uint32_t*)(descriptor[1] + 8) = 78; descriptor[1][0x14] = 1;
-    balls.records = ball_record; *(void**)((uint8_t*)&balls + 0x48) = ball_descriptors;
     ((float*)position)[0] = 100.0f; ((float*)position)[1] = 50.0f; ((float*)position)[2] = 10.0f;
     game_clock.now = 5000000;
     wwise.post = (void*)Post; wwise.unit_source = (void*)Source; wwise.source_object = (void*)SourceObject;
@@ -340,12 +335,11 @@ int main(void)
     /* the W.A.S.P.'s row as it is known: that is what lets the live sounds be written */
     *(uint64_t*)((uint8_t*)&blast[4] + 0x38) = 0x74CEB90B77ECB16Cull;
     *(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) = 7;
-    blast[3].outer_radius = 10.0f;
     rows_ready(MOD, HF_EVENT_PROJECTILES_READY, NULL);
     CHECK(*(uint32_t*)((uint8_t*)&blast[3] + 0x40) == SOUND_BOMB_BLAST && *(uint32_t*)((uint8_t*)&blast[4] + 0x40) == SOUND_MISSILE_BLAST
           && *(uint32_t*)((uint8_t*)&blast[5] + 0x40) == SOUND_ROUND_BLAST && *(uint64_t*)((uint8_t*)&blast[5] + 0x38) == ROUND_BLAST
           && *(uint64_t*)((uint8_t*)&blast[4] + 0x38) == 0x74CEB90B77ECB16Cull && *(uint32_t*)((uint8_t*)&blast[1] + 0x40) == 0);
-    CHECK(*(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) == MISSILE_TRAIL && fabsf(blast[3].outer_radius - 13.5f) < 0.01f);
+    CHECK(*(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) == MISSILE_TRAIL && blast[3].outer_radius == 16.0f && damage[6].standard_damage == 1500 && damage[9].armor_penetration[3] == 0);
     CHECK(damage[2].standard_damage == 10000 && damage[2].armor_penetration[1] == 9 && damage[4].status_1_type == HF_STATUS_FIRE);
     CHECK(shot[0].velocity == 500.0f && shot[1].velocity == 1000.0f && shot[0].expiry_explosion == 0 && blast[2].fire_template == 4);
     SLOTS = 3;
@@ -369,7 +363,7 @@ int main(void)
     CHECK(shots == 25 && landed_drawn == 25);
     for (int i = 0; i < shots; i++)
     {
-        CHECK(fabsf(landing[i].p[1] - (100.0f + 1.46f * (float)i)) < 1.6f && fabsf(landing[i].p[0] - (100.0f + 14.0f * (float)(1 - i % 3))) < 1.6f);
+        CHECK(fabsf(landing[i].p[1] - (113.0f + 1.46f * (float)i)) < 1.6f && fabsf(landing[i].p[0] - (100.0f + 14.0f * column[i % 3])) < 1.6f);
         CHECK(fabsf(landing[i].p[2] - 10.0f) < 0.1f && fabsf(landing[i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
     CHECK(SLOTS == 4 && SLOT_TYPE(3) == REARM && SLOT_USES(3) == 0xFFFFFFFFu && SLOT_END(3) == 0);
@@ -427,16 +421,12 @@ int main(void)
     listeners[HF_ON_MESSAGE](MOD, &m.info, NULL);
     CHECK(shots == before + 1);
 
-    puts("-- the use names the thrower's place: the ball says where the beacon is");
+    puts("-- thrown at his own feet: in time, along the last throw's way");
     before = shots;
-    balls.count = 1;
-    *(uint32_t*)(ball_record + 8) = g_strikes[STRIKE_NUKE].type; *(uint64_t*)(ball_record + 0x10) = 1234;
-    float* ball = (float*)(position + 0xA4);
-    ball[0] = 100.0f; ball[1] = 20.0f; ball[2] = 9.0f;
-    Throw(STRIKE_NUKE, 100.0f, 50.0f, 10.0f);
+    began = now_s;
+    Throw(STRIKE_NUKE, 100.2f, 50.0f, 10.0f);
     Run(16);
-    CHECK(shots == before + 1 && fabsf(landing[before].p[0] - 100.0f) < 1.0f && fabsf(landing[before].p[1] - 20.0f) < 1.0f);
-    balls.count = 0;
+    CHECK(shots == before + 1 && fabsf(landing[before].p[0] - 100.2f) < 1.0f && fabsf(landing[before].p[1] - 50.0f) < 1.0f && fabsf(nuke_at - began - 9.05f) < 0.1f);
 
     puts("-- the use is not seen, and nobody is found near the beacon: late, but it comes");
     before = shots;
@@ -447,19 +437,20 @@ int main(void)
     CHECK(shots == before + 1 && fabsf(landing[before].p[1] - 80.0f) < 1.0f && least_y < -900.0f);
     missed = hidden = 0;
 
-    puts("-- 200kg: 18 bombs over the beacon, each drawn to its blast");
+    puts("-- 200kg: 25 bombs from the beacon on, each drawn to its blast");
     before = shots;
     landed_drawn = 0;
     int units_before = units, gone_before = destroyed;
     began = now_s;
     Throw(STRIKE_BOMBS, 100.0f, 110.0f, 10.0f);
     Run(24);
-    printf("  drawn bombs at their blast: %d of 18\n", landed_drawn);
-    CHECK(shots == before + 18 && landed_drawn == 18 && coming_in == 0 && playing == 0 && units - units_before == destroyed - gone_before);
-    for (int i = 0; i < 18; i++)
+    printf("  drawn bombs at their blast: %d of 25\n", landed_drawn);
+    CHECK(shots == before + 25 && landed_drawn == 25 && coming_in == 0 && playing == 0 && units - units_before == destroyed - gone_before);
+    CHECK(fabsf(landing[before].p[0] - 100.0f) < 1.6f && landing[before].p[1] > 110.0f && landing[before].p[1] < 115.0f); /* the first, just past the beacon */
+    for (int i = 0; i < 25; i++)
     {
         const float* p = landing[before + i].p;
-        CHECK(fabsf(p[0] - 100.0f) < 18.0f && p[1] > 110.0f - 22.0f && p[1] < 110.0f + 42.0f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.09f * (float)i)) < 0.08f);
+        CHECK(fabsf(p[0] - 100.0f) < 18.0f && p[1] > 110.0f && p[1] < 110.0f + 66.0f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
 
     puts("-- pursuit missiles: the case opens, 24 missiles, each enemy is hit by its share");
@@ -491,10 +482,10 @@ int main(void)
     int fired = shots - before;
     printf("  %d rounds from %.2f s to %.2f s after the use\n", fired, (double)(shot_time[before] - began), (double)(shot_time[shots - 1] - began));
     CHECK(fired == g_strikes[STRIKE_STRAFE].rounds && units == destroyed && playing == 0);
-    CHECK(fabsf(shot_time[before] - flyby_at - 7.1f) < 0.12f && fabsf(shot_time[shots - 1] - shot_time[before] - 1.28f) < 0.05f); /* as the guns are heard */
+    CHECK(fabsf(shot_time[before] - flyby_at - 7.1f) < 0.12f && fabsf(shot_time[shots - 1] - shot_time[before] - 0.98f) < 0.05f); /* as the guns are heard */
     for (int i = before; i < shots; i++)
     {
-        const float along = 90.0f - 25.0f + 60.0f * (float)(i - before) / (float)fired;
+        const float along = 90.0f + 3.0f + 60.0f * (float)(i - before) / (float)fired;
         CHECK(fabsf(landing[i].p[0] - 100.0f) < 4.0f && fabsf(landing[i].p[1] - along) < 2.5f);
         Call c = {.strike = STRIKE_STRAFE, .beacon = {100.0f, 90.0f, 10.0f}, .hx = 0.0f, .hy = 1.0f};
         Flight f;

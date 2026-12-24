@@ -3,7 +3,6 @@
 
 #define HELLDIVER 0x4D1C334D294DFA97ull /* the entity type of a player's body */
 #define HELLPOD_BLAST 113u
-#define NEAR_SELF 3.0f     /* metres: a use this close to the thrower may be the thrower's place and not the beacon's */
 #define WAITS_MAX 60.0f    /* seconds: no countdown is longer */
 #define NOT_EARLY (-9.0f)  /* the clock a call starts at when its beginning was missed: late, but whole */
 
@@ -72,22 +71,6 @@ static const char* FindThrower(HfMod* mod, const float beacon[3], float out[3])
     if (n == 0) return NULL;
     memcpy(out, found[0].position, 3 * sizeof(float));
     return n == 1 ? "the only Helldiver" : "the nearest Helldiver";
-}
-
-/* Where this player's beacon ball of a type is. 0: there is none. */
-static int BallPosition(HfMod* mod, uint32_t type, float out[3])
-{
-    HfStratagemBallManager* m = hf_global_StratagemBallManager(mod);
-    HfLocalUser* user = hf_global_LocalUser(mod);
-    if (m == NULL || user == NULL || m->records == NULL || m->count > 256) return 0;
-    uint8_t* const* descriptors = *(uint8_t***)((uint8_t*)m + 0x48);
-    for (uint32_t i = m->count; descriptors != NULL && i-- > 0;)
-    {
-        const uint8_t* r = (const uint8_t*)m->records + (size_t)i * 40u;
-        if (*(const uint32_t*)(r + 8) != type || *(const uint64_t*)(r + 0x10) != user->peer || descriptors[i] == NULL) continue;
-        if (EntityPosition(mod, *(const uint32_t*)(descriptors[i] + 8), out)) return 1;
-    }
-    return 0;
 }
 
 /* A call begins, on the thrower's machine or, by its message, on another. */
@@ -159,29 +142,20 @@ static void TakeUses(HfMod* mod)
     {
         Use* u = &g_uses[n];
         const Strike* s = &g_strikes[u->strike];
-        float ball[3] = {0}, self[3] = {0}, beacon[3];
-        Grounded(u->where);
-        memcpy(beacon, u->where, sizeof beacon);
-        int has_ball = BallPosition(mod, s->type, ball);
-        const char* how = FindThrower(mod, u->where, self);
-        hf->log(mod, "%s: used at %.1f %.1f %.1f, ball %s at %.1f %.1f %.1f, player entity %u, body %u, hellpod's %u", s->title, (double)u->where[0],
-                (double)u->where[1], (double)u->where[2], has_ball ? "seen" : "not seen", (double)ball[0], (double)ball[1], (double)ball[2], u->player,
-                g_body, g_dropped);
-        if (how != NULL && Apart(u->where, self) < NEAR_SELF)
-        {
-            if (!has_ball) { hf->log(mod, "%s: that may be the thrower's place, so the beacon is waited for", s->title); continue; }
-            memcpy(beacon, ball, sizeof beacon);
-        }
-        float slot, left = Countdown(mod, s, &slot);
+        float slot, left;
+        Grounded(u->where); /* the beacon's place, however close to the thrower it is */
+        hf->log(mod, "%s: used at %.1f %.1f %.1f, player entity %u, body %u, hellpod's %u", s->title, (double)u->where[0], (double)u->where[1],
+                (double)u->where[2], u->player, g_body, g_dropped);
+        left = Countdown(mod, s, &slot);
         for (int i = 0; i < 4; i++)
         {
             Begun* b = &g_begun[u->strike][i];
             if (b->on) continue;
             *b = (Begun){.on = 1, .expected = left, .slot = slot};
-            memcpy(b->beacon, beacon, sizeof b->beacon);
+            memcpy(b->beacon, u->where, sizeof b->beacon);
             break;
         }
-        Start(mod, u->strike, beacon, -left);
+        Start(mod, u->strike, u->where, -left);
     }
     g_use_count = 0;
 }

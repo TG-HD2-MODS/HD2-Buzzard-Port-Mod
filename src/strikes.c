@@ -1,6 +1,6 @@
 /* The strikes. Each has rows of its own, copied from the closest vanilla ones for their look. The Mini-Nuke's and the Napalm
- * Barrage's are then given the live game's numbers. The other three's are not known (their stratagems are in the live game's
- * files, but not yet in play), so those keep their vanilla rows' numbers, some of them scaled. */
+ * Barrage's are then given the live game's published numbers, and the other three's those that are going round for them (their
+ * stratagems are in the live game's files, but not yet in play). What neither gives stays as the vanilla row has it. */
 #include "port.h"
 
 #if SHIP_UPGRADES
@@ -8,11 +8,13 @@
 #define NUKE_COOLDOWN 22.5f
 #define NAPALM_USES 3u
 #define OTHER_USES 3u
+#define STRAFE_USES 4u
 #else
 #define NUKE_USES 1u
 #define NUKE_COOLDOWN 45.0f
 #define NAPALM_USES 2u
 #define OTHER_USES 2u
+#define STRAFE_USES 3u
 #endif
 
 /* How long the mini-nuke lies in the ground, and how high above its target a bomb's damage starts down the line the bomb is
@@ -35,10 +37,11 @@
 #define SPREAD_GROUND 30.0f /* metres from under the case to where the furthest comes down that finds no enemy */
 
 /* The strafing run's burst. */
-#define STRAFE_ROUNDS 26 /* as many as are heard, from two guns */
-#define STRAFE_SECONDS 1.33f
+#define STRAFE_ROUNDS 50 /* two guns, each 1,500 a minute */
+#define STRAFE_SECONDS 1.0f
+#define FIRST_AT 3.0f  /* metres past the beacon the first bomb or round comes down: a rise in the ground can catch it that much early */
 #define SWEEP 60.0f /* metres the rounds run along the ground */
-#define DIVE 50.0f  /* metres the aircraft comes down in that time */
+#define DIVE 38.0f  /* metres the aircraft comes down in that time */
 
 /* The fly-by sounds start with the call, which is seen this long into the countdown (main.c), and hold the launch and the guns. */
 #define HEARD_FROM 1.05f
@@ -53,11 +56,11 @@ Strike g_strikes[STRIKE_COUNT] = {
                      .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_NUKE_FALLING, .incoming_at = -NUKE_FUSE - 4.2f},
     [STRIKE_NAPALM] = {.title = "Buzzard Napalm Barrage", .uses = NAPALM_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                        .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
-                       .land = -0.55f, .land_step = 0.0625f, .near = -10.0f, .row = 1.46f, .side = 14.0f,
+                       .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 1.46f, .side = 14.0f,
                        .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_NAPALM_INCOMING, .incoming_at = -11.0f},
     [STRIKE_BOMBS] = {.title = "Buzzard 200kg Bombing Run", .uses = OTHER_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
-                      .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 18, .release = -3.2f, .release_step = 0.045f,
-                      .land = -0.55f, .land_step = 0.09f, .near = -20.0f, .row = 3.5f, .side = 16.0f,
+                      .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
+                      .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 2.5f, .side = 16.0f,
                       .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                       .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -0.55f - 9.0f},
     /* One case, as the live game's sounds have one launch and one airburst. */
@@ -66,9 +69,9 @@ Strike g_strikes[STRIKE_COUNT] = {
                          .land = LAUNCH + 1.1f, .flyby = SOUND_MISSILES_FLYBY_START, .flyby_stop = SOUND_MISSILES_FLYBY_STOP,
                          .incoming = SOUND_MISSILES_INCOMING, .incoming_stop = SOUND_MISSILES_INCOMING_STOP, .incoming_at = LAUNCH - 3.5f},
     /* its height is the one it opens fire at: it dives while it does (FlightAt) */
-    [STRIKE_STRAFE] = {.title = "Buzzard Heavy Strafing Run", .uses = OTHER_USES, .cooldown = 45.0f, .call_in = 9.0f, .linger = 2.5f,
+    [STRIKE_STRAFE] = {.title = "Buzzard Heavy Strafing Run", .uses = STRAFE_USES, .cooldown = 45.0f, .call_in = 9.0f, .linger = 2.5f,
                        .height = 140.0f, .speed = 100.0f, .over = GUNS + 2.35f, .rounds = STRAFE_ROUNDS, .release = GUNS,
-                       .release_step = STRAFE_SECONDS / STRAFE_ROUNDS, .near = -25.0f, .row = SWEEP / STRAFE_ROUNDS,
+                       .release_step = STRAFE_SECONDS / STRAFE_ROUNDS, .near = FIRST_AT, .row = SWEEP / STRAFE_ROUNDS,
                        .flyby = SOUND_STRAFE_FLYBY_START, .flyby_stop = SOUND_STRAFE_FLYBY_STOP},
 };
 
@@ -80,7 +83,7 @@ static const Round kRounds[STRIKE_COUNT] = {
     [STRIKE_STRAFE] = {900.0f, 1.0f, 0.3f, 30.0f, 400.0f},
 };
 
-/* The live game's damage, or the copied row's times `scale` where `damage` is 0. ap: a bomb's by the angle it hits at; an explosion's for its inner, outer and shockwave rings, with
+/* The live game's damage. ap: a bomb's by the angle it hits at; an explosion's for its inner, outer and shockwave rings, with
  * the fourth value left as the copied row has it (-1). */
 typedef struct DamageSpec
 {
@@ -91,23 +94,22 @@ typedef struct DamageSpec
     uint32_t demolition, stagger, push;
     struct { uint32_t type; float strength; } status[2];
     uint32_t id;
-    float scale;
 } DamageSpec;
 enum { D_NUKE_HIT, D_NUKE_IMPACT, D_NUKE_BLAST, D_NAPALM_HIT, D_NAPALM_BLAST, D_BOMB_HIT, D_BOMB_BLAST, D_MISSILE_HIT, D_MISSILE_BLAST, D_ROUND_HIT,
        D_ROUND_BLAST, D_COUNT };
 static DamageSpec g_damage[D_COUNT] = {
-    [D_NUKE_HIT] = {"tg/buzzard_port/mini_nuke_hit", HF_DAMAGE_EAGLE_500KG_BOMB, 2000, {7, 7, 7, 7}, 50, 20, 15, {{0, 0}}, 0},
+    [D_NUKE_HIT] = {"tg/buzzard_port/mini_nuke_hit", HF_DAMAGE_EAGLE_500KG_BOMB, 2000, {7, 7, 7, 0}, 50, 20, 15, {{0, 0}}, 0},
     [D_NUKE_IMPACT] = {"tg/buzzard_port/mini_nuke_impact", HF_DAMAGE_EAGLE_500KG_BOMB_AND_1_OTHER, 100, {3, 2, 3, -1}, 40, 10, 40, {{0, 0}}, 0},
     [D_NUKE_BLAST] = {"tg/buzzard_port/mini_nuke_blast", HF_DAMAGE_B100_PORTABLE_HELLBOMB_AND_3_OTHERS, 10000, {10, 9, 10, -1}, 60, 50, 100, {{0, 0}}, 0},
     [D_NAPALM_HIT] = {"tg/buzzard_port/napalm_hit", HF_DAMAGE_EAGLE_AIRSTRIKE_AND_4_OTHERS, 1500, {7, 7, 7, 7}, 40, 20, 15, {{0, 0}}, 0},
     [D_NAPALM_BLAST] = {"tg/buzzard_port/napalm_blast", HF_DAMAGE_EAGLE_NAPALM_AIRSTRIKE_AND_2_OTHERS, 250, {3, 2, 3, -1}, 30, 50, 40,
                         {{HF_STATUS_FIRE, 100.0f}, {HF_STATUS_BURNING_HEAVY, 50.0f}}, 0},
-    [D_BOMB_HIT] = {.name = "tg/buzzard_port/200kg_hit", .base = HF_DAMAGE_EAGLE_AIRSTRIKE_AND_4_OTHERS, .scale = 1.0f},
-    [D_BOMB_BLAST] = {.name = "tg/buzzard_port/200kg_blast", .base = HF_DAMAGE_EAGLE_AIRSTRIKE_PAYLOAD_IMPACT, .scale = 1.7f},
-    [D_MISSILE_HIT] = {.name = "tg/buzzard_port/missile_hit", .base = HF_DAMAGE_STAX3_W_A_S_P_LAUNCHER_AND_1_OTHER, .scale = 1.0f},
-    [D_MISSILE_BLAST] = {.name = "tg/buzzard_port/missile_blast", .base = HF_DAMAGE_STAX3_W_A_S_P_LAUNCHER_FUNCTION_IMPACT, .scale = 1.0f},
-    [D_ROUND_HIT] = {.name = "tg/buzzard_port/round_hit", .base = HF_DAMAGE_EXO49_EMANCIPATOR_EXOSUIT_LEFT_GUN_AND_1_OTHER, .scale = 2.0f},
-    [D_ROUND_BLAST] = {.name = "tg/buzzard_port/round_blast", .base = HF_DAMAGE_EXO49_EMANCIPATOR_EXOSUIT_ATTACH_TURRET_L_IMPACT, .scale = 2.0f},
+    [D_BOMB_HIT] = {"tg/buzzard_port/200kg_hit", HF_DAMAGE_EAGLE_AIRSTRIKE_AND_4_OTHERS, 2000, {7, 7, 7, 0}, 50, 20, 15, {{0, 0}}, 0},
+    [D_BOMB_BLAST] = {"tg/buzzard_port/200kg_blast", HF_DAMAGE_EAGLE_AIRSTRIKE_PAYLOAD_IMPACT, 1500, {6, 5, 6, -1}, 50, 50, 40, {{0, 0}}, 0},
+    [D_MISSILE_HIT] = {"tg/buzzard_port/missile_hit", HF_DAMAGE_STAX3_W_A_S_P_LAUNCHER_AND_1_OTHER, 200, {6, 6, 6, 0}, 30, 35, 25, {{0, 0}}, 0},
+    [D_MISSILE_BLAST] = {"tg/buzzard_port/missile_blast", HF_DAMAGE_STAX3_W_A_S_P_LAUNCHER_FUNCTION_IMPACT, 600, {3, 2, 3, -1}, 30, 25, 50, {{0, 0}}, 0},
+    [D_ROUND_HIT] = {"tg/buzzard_port/round_hit", HF_DAMAGE_EXO49_EMANCIPATOR_EXOSUIT_LEFT_GUN_AND_1_OTHER, 450, {5, 5, 5, 0}, 30, 30, 10, {{0, 0}}, 0},
+    [D_ROUND_BLAST] = {"tg/buzzard_port/round_blast", HF_DAMAGE_EXO49_EMANCIPATOR_EXOSUIT_ATTACH_TURRET_L_IMPACT, 150, {3, 2, 3, -1}, 40, 40, 40, {{0, 0}}, 0},
 };
 
 typedef struct BlastSpec
@@ -118,7 +120,6 @@ typedef struct BlastSpec
     float inner, outer, shockwave;
     uint32_t fire; /* fire_template; 0 leaves the copied row's */
     uint32_t type;
-    float scale;   /* of the copied row's radii, where none are given */
     uint32_t sound; /* the live game's sound event for it; 0 leaves the copied row's */
     uint64_t looks; /* the effect the copied row is known to have, 0: not known */
     uint64_t effect; /* the live game's effect for it, if the older build has none like it */
@@ -132,13 +133,13 @@ static BlastSpec g_blasts[B_COUNT] = {
      * HellForge does not load, so the live barrage's own is played (BombLanded). */
     [B_NAPALM] = {"tg/buzzard_port/napalm_blast", HF_EXPLOSION_SEAF_GUN_NAPALM_SHELL_IMPACT, D_NAPALM_BLAST, 1.6f, 8.0f, 10.0f, 4, 0},
     /* the live strike's effect is the Eagle Airstrike's, but for the names of three materials */
-    [B_BOMB] = {.name = "tg/buzzard_port/200kg_blast", .base = HF_EXPLOSION_EAGLE_AIRSTRIKE_PAYLOAD_IMPACT, .damage = D_BOMB_BLAST, .scale = 1.35f,
+    [B_BOMB] = {.name = "tg/buzzard_port/200kg_blast", .base = HF_EXPLOSION_EAGLE_AIRSTRIKE_PAYLOAD_IMPACT, .damage = D_BOMB_BLAST, .inner = 5.3f, .outer = 16.0f, .shockwave = 20.0f,
                 .sound = SOUND_BOMB_BLAST, .looks = 0x89B5505E263B09EDull},
     /* the live strike's missile and its effects are the W.A.S.P. launcher's */
-    [B_MISSILE] = {.name = "tg/buzzard_port/missile_blast", .base = HF_EXPLOSION_STAX3_W_A_S_P_LAUNCHER_IMPACT, .damage = D_MISSILE_BLAST, .scale = 1.0f,
+    [B_MISSILE] = {.name = "tg/buzzard_port/missile_blast", .base = HF_EXPLOSION_STAX3_W_A_S_P_LAUNCHER_IMPACT, .damage = D_MISSILE_BLAST, .inner = 2.5f, .outer = 5.0f, .shockwave = 7.0f,
                    .sound = SOUND_MISSILE_BLAST, .looks = 0x74CEB90B77ECB16Cull},
     [B_ROUND] = {.name = "tg/buzzard_port/round_blast", .base = HF_EXPLOSION_EXO49_EMANCIPATOR_EXOSUIT_ATTACH_TURRET_L_IMPACT, .damage = D_ROUND_BLAST,
-                 .scale = 1.5f, .sound = SOUND_ROUND_BLAST, .effect = ROUND_BLAST},
+                 .inner = 2.0f, .outer = 4.0f, .shockwave = 5.5f, .sound = SOUND_ROUND_BLAST, .effect = ROUND_BLAST},
 };
 
 /* ---- rows ---------------------------------------------------------------------------------------------------- */
@@ -182,7 +183,7 @@ int StrikesAdd(const HfApi* hf, HfMod* mod, uint32_t heading)
 {
     for (int i = 0; i < D_COUNT; i++)
     {
-        HfDamage d = {sizeof d, g_damage[i].base, g_damage[i].name, g_damage[i].damage != 0 ? 1.0f : g_damage[i].scale};
+        HfDamage d = {sizeof d, g_damage[i].base, g_damage[i].name, 1.0f};
         g_damage[i].id = hf->add_damage(mod, &d);
         if (g_damage[i].id == 0) { hf->log(mod, "%s: not added: %s", g_damage[i].name, hf->last_log(mod)); return 0; }
     }
@@ -291,7 +292,6 @@ void StrikesRows(HfMod* mod)
                 d->standard_damage, d->durable_damage, d->armor_penetration[0], d->armor_penetration[1], d->armor_penetration[2],
                 d->armor_penetration[3], d->demolition, d->stagger, d->push_force, d->status_1_type, (double)d->status_1_strength,
                 d->status_2_type, (double)d->status_2_strength);
-        if (s->damage == 0) continue; /* the copied numbers stay */
         d->standard_damage = d->durable_damage = s->damage;
         for (int k = 0; k < 4; k++) if (s->ap[k] >= 0) d->armor_penetration[k] = (uint32_t)s->ap[k];
         d->demolition = s->demolition;
@@ -310,7 +310,6 @@ void StrikesRows(HfMod* mod)
         HfExplosionSettings* e = s->type != 0 ? (HfExplosionSettings*)hf->explosion_row(s->type) : NULL;
         if (e == NULL) { hf->log(mod, "%s: no explosion row", s->name); continue; }
         if (s->fire != 0) e->fire_template = s->fire;
-        if (s->scale != 0.0f) { e->inner_radius *= s->scale; e->outer_radius *= s->scale; e->shockwave_radius *= s->scale; }
         hf->log(mod, "%s: radii %.1f/%.1f/%.1f, damage row %u, fire %u, shrapnel %u", s->name, (double)e->inner_radius, (double)e->outer_radius,
                 (double)e->shockwave_radius, e->damage, e->fire_template, e->shrapnel_count);
     }
@@ -430,13 +429,14 @@ static float Scatter(uint32_t seed, uint32_t n)
     return (float)(h & 0xFFFFu) / 32767.5f - 1.0f;
 }
 
-/* Where and when one bomb (or case of missiles) of a call leaves the aircraft and lands. The columns come right, middle, left. */
+/* Where and when one bomb (or case of missiles) of a call leaves the aircraft and lands. The columns come middle, right, left, so the first
+ * lands ahead of the beacon. */
 void BombFall(const Call* c, int n, Fall* out)
 {
     const Strike* s = &g_strikes[c->strike];
     float i = (float)n, jitter = s->side > 0.0f ? 1.0f : 0.0f;
     float along = s->near + i * s->row + jitter * Scatter(c->seed, (uint32_t)n);
-    float right = s->side * (float)(1 - n % 3) + jitter * Scatter(c->seed, (uint32_t)n + 100u);
+    float right = s->side * (float)(n % 3 == 0 ? 0 : 3 - 2 * (n % 3)) + jitter * Scatter(c->seed, (uint32_t)n + 100u);
     out->release = s->release + i * s->release_step;
     out->land = s->land + i * s->land_step;
     float bay = s->speed * (out->release - s->over);
