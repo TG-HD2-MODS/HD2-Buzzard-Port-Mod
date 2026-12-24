@@ -269,7 +269,7 @@ static void Tick(HfMod* mod, float dt, void* user)
 HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
 {
     if (hf->version < 17 || hf->size < offsetof(HfApi, explosion_row) + sizeof hf->explosion_row) return 1;
-    hf->log(mod, "Buzzard (official port), build %d, %s", PORT_BUILD, SHIP_UPGRADES ? "with ship upgrades" : "no ship upgrades");
+    hf->log(mod, "Buzzard (official port), Pre-Release Build %d, %s", PORT_BUILD, SHIP_UPGRADES ? "with ship upgrades" : "no ship upgrades");
     HfStratagemCategory category = {sizeof category, .name = "buzzard_port", .title = "Buzzard", .sort_order = 9};
     uint32_t heading = hf->add_stratagem_category(mod, &category);
     if (StrikesAdd(hf, mod, heading) == 0) return 1;

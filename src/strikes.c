@@ -56,7 +56,7 @@
 #define STRAFE_ROUNDS 50 /* two guns, each 1,500 a minute */
 #define STRAFE_SECONDS 1.0f
 #define FIRST_AT 3.0f  /* metres past the beacon the first bomb or round comes down: a rise in the ground can catch it that much early */
-#define SWEEP 60.0f /* metres the rounds run along the ground */
+#define SWEEP 80.0f /* metres the rounds run along the ground */
 #define DIVE 38.0f  /* metres the aircraft comes down in that time */
 
 /* The fly-by sounds start with the call, which is seen this long into the countdown (main.c), and hold the launch and the guns. */

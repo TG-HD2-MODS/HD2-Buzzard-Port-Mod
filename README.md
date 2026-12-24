@@ -1,6 +1,6 @@
-# Buzzard, Official Port (Build 6)
+# Buzzard, Official Port (Pre-Release Build 7)
 
-Build 6. Testing: smoke, gas and 500kg all worked in the game, also with a longer countdown.
+Pre-Release Build 7. Testing: the longer Heavy Strafing Run.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
@@ -43,7 +43,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 38 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
 - **200kg Bombing Run:** 25 bombs in three columns 16 m apart, from the beacon to 63 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
 - **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they come down around the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
-- **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 60 m past it. Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
+- **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 80 m past it. Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
 - **Smoke Barrage:** 12 smoke bombs in three columns 14 m apart, from the beacon to 36 m past it. Each leaves the Eagle Smoke Strike's cloud.
 - **Gas Barrage:** 12 gas bombs over the same ground. Each leaves the Eagle Gas Airstrike's cloud.
 - **500kg Bombing Run:** 6 bombs in three columns 18 m apart, from the beacon to 48 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
@@ -76,7 +76,6 @@ cooldown of 22.5 s and a rearm of 240 s.
 - [ ] Buzzard voicelines
 - [ ] Change landing behavior of untargeted pursuit missiles (now: with no enemy to go for, they turn back to the beacon and come down spread over a circle about 80 m wide, centred 12 m past it)
 - [ ] Adjust bomb spacing (now: the bombs of the napalm, 200kg, smoke, gas and 500kg strikes land too close together)
-- [ ] Adjust strafing run length (now: 60 m along the ground; it should be a bit longer)
 
 ## Building and tests
 

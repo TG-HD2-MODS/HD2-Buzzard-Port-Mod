@@ -533,7 +533,7 @@ int main(void)
     CHECK(fabsf(shot_time[before] - flyby_at - 7.1f) < 0.12f && fabsf(shot_time[shots - 1] - shot_time[before] - 0.98f) < 0.05f); /* as the guns are heard */
     for (int i = before; i < shots; i++)
     {
-        const float along = 90.0f + 3.0f + 60.0f * (float)(i - before) / (float)fired;
+        const float along = 90.0f + 3.0f + 80.0f * (float)(i - before) / (float)fired;
         CHECK(fabsf(landing[i].p[0] - 100.0f) < 4.0f && fabsf(landing[i].p[1] - along) < 2.5f);
         Call c = {.strike = STRIKE_STRAFE, .beacon = {100.0f, 90.0f, 10.0f}, .hx = 0.0f, .hy = 1.0f};
         Flight f;
@@ -542,6 +542,7 @@ int main(void)
         for (int k = 0; k < 3; k++) dot += f.forward[k] * shot_dir[i][k];
         CHECK(dot > 0.999f); /* within 2.6 degrees of where the guns are fixed */
     }
+    printf("  they come down from %.1f m to %.1f m past the beacon\n", (double)(landing[before].p[1] - 90.0f), (double)(landing[shots - 1].p[1] - 90.0f));
     {
         Call c = {.strike = STRIKE_STRAFE, .hx = 0.0f, .hy = 1.0f};
         Flight a, b;
