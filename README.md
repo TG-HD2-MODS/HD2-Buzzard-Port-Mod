@@ -87,8 +87,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## To-do list
 
 - [ ] Buzzard voicelines
-- [ ] Change landing behavior of untargeted pursuit missiles (build 11: with no enemy to go for, they fly on and land in a line past the beacon; to be checked in the game)
-- [ ] Adjust bomb spacing (build 10 spreads the bombs of the napalm, 200kg, smoke, gas and 500kg strikes further apart; to be checked in the game)
+- [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
 
