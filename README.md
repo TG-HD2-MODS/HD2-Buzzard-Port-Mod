@@ -75,7 +75,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 
 - [ ] Buzzard voicelines
 - [ ] Change landing behavior of untargeted pursuit missiles (now: with no enemy to go for, they turn back to the beacon and come down spread over a circle about 80 m wide, centred 12 m past it)
-- [ ] Adjust bomb spacing
+- [ ] Adjust bomb spacing (now: the bombs of the napalm, 200kg, smoke, gas and 500kg strikes land too close together)
 
 ## Building and tests
 
