@@ -65,6 +65,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 ## To-do list
 
 - [ ] Buzzard voicelines
+- [ ] Change landing behavior of untargeted pursuit missiles (now: with no enemy to go for, they turn back to the beacon and come down spread over a circle about 80 m wide, centred 12 m past it)
 
 ## Building and tests
 
