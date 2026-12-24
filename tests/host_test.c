@@ -434,7 +434,7 @@ int main(void)
     CHECK(shots == 25 && landed_drawn == 25);
     for (int i = 0; i < shots; i++)
     {
-        CHECK(fabsf(landing[i].p[1] - (113.0f + 1.46f * (float)i)) < 1.6f && fabsf(landing[i].p[0] - (100.0f + 14.0f * column[i % 3])) < 1.6f);
+        CHECK(fabsf(landing[i].p[1] - (113.0f + 2.4f * (float)i)) < 1.6f && fabsf(landing[i].p[0] - (100.0f + 14.0f * column[i % 3])) < 1.6f);
         CHECK(fabsf(landing[i].p[2] - 10.0f) < 0.1f && fabsf(landing[i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
     CHECK(SLOTS == 4 && SLOT_TYPE(3) == REARM && SLOT_USES(3) == 0xFFFFFFFFu && SLOT_END(3) == 0);
@@ -521,11 +521,11 @@ int main(void)
     for (int i = 0; i < 25; i++)
     {
         const float* p = landing[before + i].p;
-        CHECK(fabsf(p[0] - 100.0f) < 18.0f && p[1] > 110.0f && p[1] < 110.0f + 66.0f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
+        CHECK(fabsf(p[0] - 100.0f - 24.0f * column[i % 3]) < 1.6f && fabsf(p[1] - 113.0f - 3.75f * (float)i) < 1.6f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
 
     static const struct { StrikeId strike; int bombs; float row, side, land, step; const char* name; } carpets[] = {
-        {STRIKE_SMOKE, 12, 3.0f, 14.0f, -0.55f, 0.13f, "smoke"}, {STRIKE_GAS, 12, 3.0f, 14.0f, -0.55f, 0.13f, "gas"}, {STRIKE_500KG, 6, 9.0f, 18.0f, -0.8f, 0.25f, "500kg"}};
+        {STRIKE_SMOKE, 12, 4.5f, 21.0f, -0.55f, 0.13f, "smoke"}, {STRIKE_GAS, 12, 4.5f, 21.0f, -0.55f, 0.13f, "gas"}, {STRIKE_500KG, 6, 13.5f, 27.0f, -0.8f, 0.25f, "500kg"}};
     for (int c = 0; c < 3; c++)
     {
         printf("-- %s: %d bombs from the beacon on, each drawn to its blast\n", carpets[c].name, carpets[c].bombs);
@@ -621,6 +621,7 @@ int main(void)
     CHECK(n_groups == 8);
     int run = GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "strafing_run");
     CHECK(groups[run].def.field_count == 2 && groups[run].f[0].configured.data.f64 == 80.0 && groups[run].f[1].default_value.data.f64 == 1.0 && groups[run].used[0] == 80.0f);
+    CHECK(!strcmp(groups[GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "round_blast")].def.title, "Round burst"));
     CHECK(!Edit(run, "length", 1000, NULL, 0) && !Edit(run, "length", NAN, NULL, 0) && !Edit(run, "width", 50, NULL, 0));
     for (size_t i = 0; i < sizeof runs / sizeof runs[0]; i++)
     {

@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 9)
+# Buzzard Port (Pre-Release Build 10)
 
-Pre-Release Build 9. Testing: the strafing run and the explosions can be changed in the HellForge editor.
+Pre-Release Build 10. Testing: the bombs land further apart.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -40,13 +40,13 @@ These are a ship's with no upgrades. `SHIP_UPGRADES` in `src/port.h` gives the u
 cooldown of 22.5 s and a rearm of 240 s.
 
 - **Mini-Nuke Strike:** one bomb. It hits for 2,000, sticks in the ground, and goes off 0.7 seconds later, as the countdown ends, for 10,000 damage out to 17 m, falling away to 25 m, with a shockwave to 45 m.
-- **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 38 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
-- **200kg Bombing Run:** 25 bombs in three columns 16 m apart, from the beacon to 63 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
+- **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 61 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
+- **200kg Bombing Run:** 25 bombs in three columns 24 m apart, from the beacon to 93 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
 - **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they come down around the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
 - **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 80 m past it (both can be changed, see below). Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
-- **Smoke Barrage:** 12 smoke bombs in three columns 14 m apart, from the beacon to 36 m past it. Each leaves the Eagle Smoke Strike's cloud.
+- **Smoke Barrage:** 12 smoke bombs in three columns 21 m apart, from the beacon to 53 m past it. Each leaves the Eagle Smoke Strike's cloud.
 - **Gas Barrage:** 12 gas bombs over the same ground. Each leaves the Eagle Gas Airstrike's cloud.
-- **500kg Bombing Run:** 6 bombs in three columns 18 m apart, from the beacon to 48 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
+- **500kg Bombing Run:** 6 bombs in three columns 27 m apart, from the beacon to 71 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
 
 ## Change them in the HellForge editor
@@ -56,7 +56,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 | Page | Group | Fields |
 |---|---|---|
 | Heavy Strafing Run | Strafing run | Length (20 to 300 m, 80 at first), Attack duration (0.5 to 3 s, 1 at first) |
-| Every strike but smoke | Explosion | Damage, full damage radius, outer radius, shockwave radius. The gas has no damage field, and the 500kg's is a percentage of the Eagle's. |
+| Every strike but smoke | Explosion (Round burst on the strafing run) | Damage, full damage radius, outer radius, shockwave radius. The gas has no damage field, and the 500kg's is a percentage of the Eagle's. |
 
 - The strafing run's guns keep their rate of fire, so firing for longer means more rounds (50 a second), and a longer line spreads them further apart. The gun sound is a recording of one second, however long the run is.
 - A strafing run's changes count from your next call. An explosion's count at once. A bigger explosion reaches further but looks the same.
@@ -67,7 +67,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 - **The Mini-Nuke's and the Barrage's published numbers:** codes, call-in times, uses, cooldowns, damage, armour penetration, radii, bomb speeds and the number of bombs.
 - **The other three's numbers:** uses, cooldowns, damage, armour penetration, demolition, radii and the number of bombs, cases and rounds are from the community's list of the live game's stats.
-- **Measured from a recording of the live game:** the way in from behind the thrower, the aircraft's height (170 m for the Mini-Nuke, 200 m for the Barrage) and speed (170 and 110 m/s), where and when each bomb leaves it and lands, and the mini-nuke's 0.7 second fuse. These are close, not exact.
+- **Measured from a recording of the live game:** the way in from behind the thrower, the aircraft's height (170 m for the Mini-Nuke, 200 m for the Barrage) and speed (170 and 110 m/s), where and when each bomb leaves it and lands, and the mini-nuke's 0.7 second fuse. These are close, not exact. The Barrage's bombs are the exception: they land further apart along the line than in the recording.
 - **The other three, from the live game's files:** names, descriptions, icons, the missile's model, their fly-by, incoming, gun and blast sounds, and the strafing rounds' blast. The older build already has the 200kg bomb's blast (it is the Eagle Airstrike's) and the missile's (the W.A.S.P. launcher's). When the launch, the guns and the bombs come is taken from their sounds.
 - **The Pursuit Missile Strike's look, from a recording of the live game:** the line of bursts, the time between them, and about 4 missiles from each. How far the line runs and how high it bursts are estimates. The burst itself is an effect from the live strike's package.
 - **The other three, filled in by this mod:** their codes and call-in times, the bombing run's and the strafing run's pattern, the strafing dive, and how the missiles steer. The missile's model is 12 cm long, so it is drawn 8 times its size.
@@ -88,7 +88,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 - [ ] Buzzard voicelines
 - [ ] Change landing behavior of untargeted pursuit missiles (now: with no enemy to go for, they turn back to the beacon and come down spread over a circle about 80 m wide, centred 12 m past it)
-- [ ] Adjust bomb spacing (now: the bombs of the napalm, 200kg, smoke, gas and 500kg strikes land too close together)
+- [ ] Adjust bomb spacing (build 10 spreads the bombs of the napalm, 200kg, smoke, gas and 500kg strikes further apart; to be checked in the game)
 
 ## Building and tests
 

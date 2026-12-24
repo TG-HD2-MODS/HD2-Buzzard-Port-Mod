@@ -236,7 +236,7 @@ void SettingsAdd(const HfApi* hf, HfMod* mod)
         BlastValues b;
         if (!StrikesBlastBase(i, &b)) continue;
         Group* g = &g_groups[g_count++];
-        *g = (Group){.strike = i, .key = keys[i], .title = "Explosion", .blast = 1};
+        *g = (Group){.strike = i, .key = keys[i], .title = i == STRIKE_STRAFE ? "Round burst" : "Explosion", .blast = 1};
         if (b.percent) AddField(g, "damage", "Damage, of the Eagle's", "%", 0.0f, 1000.0f, 5.0f, b.damage);
         else if (b.damage >= 0.0f) AddField(g, "damage", "Damage", "", 0.0f, 100000.0f, 10.0f, b.damage);
         AddField(g, "inner_radius", "Full damage radius", "m", 0.0f, 100.0f, 0.5f, b.inner);

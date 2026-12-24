@@ -64,18 +64,19 @@
 #define GUNS (-9.0f + HEARD_FROM + 7.1f)
 
 /* The first two's flight and pattern are measured from a recording of the live game, by the aircraft's wingspan and the distance the
- * beacon showed. The other three fly the same way, with patterns of this mod's own. */
+ * beacon showed. The others fly the same way, with patterns of this mod's own. The bombs of each strike that drops many lie as far
+ * apart as leaves no gap between their blasts; the recording had the napalm's closer together along the line. */
 Strike g_strikes[STRIKE_COUNT] = {
     [STRIKE_NUKE] = {.title = "Buzzard Mini-Nuke Strike", .uses = NUKE_USES, .cooldown = NUKE_COOLDOWN, .call_in = 10.0f, .linger = 1.0f,
                      .height = 170.0f, .speed = 170.0f, .over = -2.0f, .bombs = 1, .release = -2.07f, .land = -NUKE_FUSE, .fuse = NUKE_FUSE,
                      .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_NUKE_FALLING, .incoming_at = -NUKE_FUSE - 4.2f},
     [STRIKE_NAPALM] = {.title = "Buzzard Napalm Barrage", .uses = NAPALM_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                        .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
-                       .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 1.46f, .side = 14.0f,
+                       .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 2.4f, .side = 14.0f,
                        .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_NAPALM_INCOMING, .incoming_at = -11.0f},
     [STRIKE_BOMBS] = {.title = "Buzzard 200kg Bombing Run", .uses = OTHER_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                       .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
-                      .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 2.5f, .side = 16.0f,
+                      .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 3.75f, .side = 24.0f,
                       .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                       .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -0.55f - 9.0f},
     /* The first case leaves as the launch is heard in the fly-by. */
@@ -89,21 +90,21 @@ Strike g_strikes[STRIKE_COUNT] = {
                        .height = 140.0f, .speed = 100.0f, .over = GUNS + 2.35f, .rounds = (int)(STRAFE_SECONDS / STRAFE_EVERY + 0.5f), .release = GUNS,
                        .release_step = STRAFE_EVERY, .near = FIRST_AT,
                        .flyby = SOUND_STRAFE_FLYBY_START, .flyby_stop = SOUND_STRAFE_FLYBY_STOP},
-    /* 12 bombs over about the ground the Napalm Barrage's 25 cover, in the same time */
+    /* 12 bombs in the time the Napalm Barrage's 25 take */
     [STRIKE_SMOKE] = {.title = "Buzzard Smoke Barrage", .uses = SMOKE_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                       .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 12, .release = -3.2f, .release_step = 0.06f,
-                      .land = -0.55f, .land_step = 0.13f, .near = FIRST_AT, .row = 3.0f, .side = 14.0f,
+                      .land = -0.55f, .land_step = 0.13f, .near = FIRST_AT, .row = 4.5f, .side = 21.0f,
                       .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                       .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -0.55f - 9.0f},
     [STRIKE_GAS] = {.title = "Buzzard Gas Barrage", .uses = GAS_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                     .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 12, .release = -3.2f, .release_step = 0.06f,
-                    .land = -0.55f, .land_step = 0.13f, .near = FIRST_AT, .row = 3.0f, .side = 14.0f,
+                    .land = -0.55f, .land_step = 0.13f, .near = FIRST_AT, .row = 4.5f, .side = 21.0f,
                     .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                     .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -0.55f - 9.0f},
     /* the first blast comes as the countdown ends */
     [STRIKE_500KG] = {.title = "Buzzard 500kg Bombing Run", .uses = BIG_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                       .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 6, .release = -3.2f, .release_step = 0.12f,
-                      .land = -BIG_FUSE, .land_step = 0.25f, .fuse = BIG_FUSE, .near = FIRST_AT, .row = 9.0f, .side = 18.0f,
+                      .land = -BIG_FUSE, .land_step = 0.25f, .fuse = BIG_FUSE, .near = FIRST_AT, .row = 13.5f, .side = 27.0f,
                       .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                       .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -BIG_FUSE - 9.0f},
 };
