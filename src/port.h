@@ -4,7 +4,8 @@
  *   arc.c      where a bomb lands, worked out from its row's numbers (no game calls: tests/ runs it alone)
  *   bomber.c   the aircraft, and the bombs and missiles as they are seen
  *   missiles.c the pursuit missiles' steering
- *   rearm.c    Buzzard Rearm */
+ *   rearm.c    Buzzard Rearm
+ *   settings.c what a player can change in the HellForge editor, where it is kept, and whose counts in co-op */
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -13,7 +14,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 8
+#define PORT_BUILD 9
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -32,7 +33,7 @@ typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_BOMBS, STRIKE_MISSILES, STRIKE
 
 typedef struct Strike
 {
-    const char* title;
+    const char *title, *name; /* name: the stratagem's own, filled in at start */
     uint32_t uses;       /* per rearm */
     float cooldown, call_in;
     float linger;        /* seconds the beacon stays after its countdown */
@@ -42,7 +43,7 @@ typedef struct Strike
     int split;           /* missiles in each, let out `open` metres above the beacon; 0: it is a bomb that lands */
     float open;
     float fuse;          /* seconds a bomb lies in the ground before its blast; 0: it goes off as it lands */
-    int rounds;          /* fired by the guns in place of bombs; release and near, row, side are then the rounds' */
+    int rounds;          /* fired by the guns in place of bombs, if a call does not say otherwise (StrafeOf); release and near are then the rounds' */
     float release, release_step; /* when the first bomb leaves the aircraft, and the time between two */
     float land, land_step;       /* when the first bomb lands, and the time between two */
     float near, row;     /* metres past the beacon the first bomb lands at, and between two along the line */
@@ -60,7 +61,28 @@ typedef struct Call
     uint32_t strike, seed;
     float beacon[3], hx, hy; /* hx, hy: the unit direction of the flight, from the thrower to the beacon */
     float clock;             /* what the call's clock says as this is sent */
+    float length, duration;  /* a strafing run's: the metres along the ground its rounds cover, and the seconds it fires for */
 } Call;
+
+/* The strafing run: what it is if the player does not change it, and how far they can. */
+#define STRAFE_LENGTH 80.0f
+#define STRAFE_LENGTH_LEAST 20.0f
+#define STRAFE_LENGTH_MOST 300.0f
+#define STRAFE_SECONDS 1.0f
+#define STRAFE_SECONDS_LEAST 0.5f
+#define STRAFE_SECONDS_MOST 3.0f
+
+/* One strafing run, worked out from its call. */
+typedef struct Strafe
+{
+    int rounds;
+    float row;        /* metres between two rounds along the line */
+    float seconds;
+    float drop, over; /* metres the aircraft comes down as it fires, and when it is right above the beacon */
+} Strafe;
+
+/* A strike's explosion as a player can change it. */
+typedef struct BlastValues { float damage, inner, outer, shockwave; int percent; } BlastValues; /* damage under 0: it has none of its own; percent: of the vanilla row's */
 
 /* One bomb of a call: a straight line at an even speed from the aircraft to where it lands. */
 typedef struct Fall { float from[3], to[3], release, land; } Fall;
@@ -82,6 +104,10 @@ void StrikesExplosion(HfMod* mod, const HfExplosionEvent* e);
 void StrikesClear(void);
 void BombFall(const Call* call, int n, Fall* out);
 void FlightAt(const Call* call, float clock, Flight* out);
+Strafe StrafeOf(const Call* call);
+float OverAt(const Call* call); /* when the aircraft is right above the beacon */
+int StrikesBlastBase(int strike, BlastValues* out); /* 0: its explosion is not one to change */
+void StrikesBlast(HfMod* mod, int strike, const BlastValues* v);
 
 /* bomber.c */
 void BomberStart(HfMod* mod, const Call* call);
@@ -106,6 +132,13 @@ int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */
 float SlotArrival(HfMod* mod, uint32_t type); /* seconds until the call last made of a stratagem arrives, as its slot says. Under 0: not known */
 void RearmClear(void);
 void RearmLanded(void); /* the mission has begun for this player */
+
+/* settings.c */
+void SettingsAdd(const HfApi* hf, HfMod* mod);
+void SettingsRows(void);
+void SettingsTick(HfMod* mod, float dt);
+void SettingsCall(Call* call);
+int SettingsSound(const Call* call);
 
 /* main.c */
 int IsHost(HfMod* mod);

@@ -112,6 +112,7 @@ static void Start(HfMod* mod, uint32_t strike, const float beacon[3], float cloc
     if (far > 0.5f) { g_hx = (beacon[0] - self[0]) / far; g_hy = (beacon[1] - self[1]) / far; } /* nearer than that, the last throw's direction */
     call.hx = g_hx;
     call.hy = g_hy;
+    SettingsCall(&call);
     hf->log(mod, "%s: beacon at %.1f %.1f %.1f, thrower at %.1f %.1f (%s), %.0f m, heading %.2f %.2f, clock %.2f", g_strikes[strike].title,
             (double)beacon[0], (double)beacon[1], (double)beacon[2], (double)self[0], (double)self[1], how != NULL ? how : "NOT FOUND: the last heading",
             (double)far, (double)call.hx, (double)call.hy, (double)clock);
@@ -218,6 +219,7 @@ static void OnMessage(HfMod* mod, const HfMessageEvent* e, void* user)
     float length = call.hx * call.hx + call.hy * call.hy; /* false for a NaN too */
     int sound = call.strike < STRIKE_COUNT && length > 0.98f && length < 1.02f && call.clock > -WAITS_MAX && call.clock < 1.0f;
     for (int k = 0; k < 3; k++) sound = sound && fabsf(call.beacon[k]) < 100000.0f;
+    sound = sound && SettingsSound(&call);
     if (!sound) { HF_API(mod)->log(mod, "a call that makes no sense came in and is ignored"); return; }
     HF_API(mod)->log(mod, "%s: called by another player", g_strikes[call.strike].title);
     Begin(mod, &call);
@@ -260,6 +262,7 @@ static void Tick(HfMod* mod, float dt, void* user)
             if (g_begun[i][k].on && (g_begun[i][k].t += dt) > WAITS_MAX) g_begun[i][k].on = 0; /* its countdown was never seen to end */
     WaitForStart(mod, dt);
     TakeUses(mod);
+    SettingsTick(mod, dt);
     StrikesTick(mod, dt);
     MissilesTick(mod, dt);
     BomberTick(mod, dt);
@@ -274,6 +277,7 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     uint32_t heading = hf->add_stratagem_category(mod, &category);
     if (StrikesAdd(hf, mod, heading) == 0) return 1;
     RearmAdd(hf, mod, heading);
+    SettingsAdd(hf, mod);
     g_mod = mod;
     if (hf_hook_UseListStratagem(mod, OnUse, &g_use_list, 0) != 0) hf->log(mod, "the start of a call is not seen (%s): strikes come late", hf->last_log(mod));
     hf_on_projectiles_ready(mod, OnRows, NULL);

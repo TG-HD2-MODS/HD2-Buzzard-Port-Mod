@@ -33,7 +33,7 @@ static HfFn_UseListStratagem use_list;
 static int hidden, used, landed_drawn;
 static uint8_t position[2 * 0xA4];
 static int shots, blasts, waiting, units, destroyed;
-#define SHOTS 1024
+#define SHOTS 4096
 static float shot_from[SHOTS][3], shot_dir[SHOTS][3], shot_time[SHOTS], now_s, nuke_at;
 static uint32_t shot_type[SHOTS];
 static float big_at[8];
@@ -68,6 +68,54 @@ static uint64_t Hash(const char* n) { return hf_wwise_id(n); }
 static int Load(HfMod* m, uint64_t p) { (void)m; (void)p; return HF_PACKAGE_RESIDENT; }
 static void Session(HfMod* m, HfSession* s) { (void)m; s->role = role; }
 static int Send(HfMod* m, uint64_t to, const void* d, uint32_t n) { (void)m; (void)to; CHECK(n == sizeof last_sent); memcpy(&last_sent, d, n); sent++; return 0; }
+/* the editor's side: the groups as they were registered, and what was reported to be in use */
+static struct { HfProviderDef def; HfProviderField f[4]; uint64_t revision; float used[4]; int reports; } groups[16];
+static int n_groups, editor_missing;
+const HfApi* hellforge_provider_api_v2(void);
+const HfApi* hellforge_provider_api_v2(void) { return editor_missing ? NULL : &api; }
+static uint64_t Register(HfMod* m, const HfProviderDef* d)
+{
+    (void)m;
+    CHECK(d->size == sizeof *d && d->field_count <= 4 && d->target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE && d->target == 0 && !strcmp(d->target_category, "offensive"));
+    groups[n_groups].def = *d;
+    groups[n_groups].revision = 1;
+    memcpy(groups[n_groups].f, d->fields, d->field_count * sizeof *d->fields);
+    return (uint64_t)++n_groups;
+}
+static int Reported(HfMod* m, uint64_t generation, uint64_t revision, uint32_t n, const HfProviderEdit* e)
+{
+    (void)m;
+    int g = (int)generation - 1;
+    CHECK(g >= 0 && g < n_groups && n == groups[g].def.field_count && revision == groups[g].revision);
+    for (uint32_t i = 0; i < n; i++) { CHECK(!strcmp(e[i].key, groups[g].f[i].key)); groups[g].used[i] = (float)e[i].value.data.f64; }
+    groups[g].reports++;
+    return 1;
+}
+static int GroupAt(const char* page, const char* key)
+{
+    for (int i = 0; i < n_groups; i++) if (!strcmp(groups[i].def.target_page, page) && (key == NULL || !strcmp(groups[i].def.key, key))) return i;
+    CHECK(!"the group is there");
+    return 0;
+}
+/* APPLY in the editor, one or two fields */
+static int Edit(int g, const char* a, double x, const char* b, double y)
+{
+    HfProviderEdit e[2];
+    HfProviderResult result = {.size = sizeof result};
+    memset(e, 0, sizeof e);
+    snprintf(e[0].key, sizeof e[0].key, "%s", a);
+    snprintf(e[1].key, sizeof e[1].key, "%s", b != NULL ? b : "");
+    e[0].value = (HfProviderValue){.type = HF_PROVIDER_F64, .flags = HF_PROVIDER_PRESENT, .data.f64 = x};
+    e[1].value = (HfProviderValue){.type = HF_PROVIDER_F64, .flags = HF_PROVIDER_PRESENT, .data.f64 = y};
+    HfProviderBatch batch = {sizeof batch, b != NULL ? 2u : 1u, (uint64_t)g + 1, groups[g].revision, e};
+    int taken = groups[g].def.apply((HfMod*)&mod_object, &batch, &result, groups[g].def.user);
+    if (taken) { groups[g].revision++; CHECK(result.persistence == HF_PROVIDER_PERSIST_SAVED && result.effect != 0); }
+    else CHECK(result.reason[0] != 0);
+    return taken;
+}
+static struct { float v[4]; int on, sets; } table[STRIKE_COUNT]; /* the host's table */
+static int ShareSet(HfMod* m, uint64_t k, const void* v, uint32_t n) { (void)m; CHECK(role == HF_SESSION_HOST && k < STRIKE_COUNT && n == 16); memcpy(table[k].v, v, 16); table[k].on = 1; table[k].sets++; return 0; }
+static uint32_t ShareGet(HfMod* m, uint64_t k, void* v, uint32_t n) { (void)m; CHECK(role == HF_SESSION_JOINER && n == 16); if (!table[k].on) return 0; memcpy(v, table[k].v, 16); return 16; }
 static uint32_t Create(void* w, uint64_t p, const float pose[16]);
 static void Link(void* w, uint32_t id, uint32_t u, int32_t n, const float pose[16], uint32_t o, uint8_t f);
 static int Read(uintptr_t a, void* b, size_t n)
@@ -327,6 +375,7 @@ int main(void)
     api.damage_row = DamageRow; api.explosion_row = BlastRow; api.projectile_row = ShotRow; api.stratagem_row = StratRow; api.resource_hash = Hash;
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
+    api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
     eagle_rearm.type = HF_STRATAGEM_EAGLE_REARM; eagle_rearm.delivery = 7; eagle_rearm.cooldown = 150.0f; eagle_rearm.uses = 0xFFFFFFFFu;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_REARM * 8) = &eagle_rearm;
     ((HfLocalUser*)user_object)->peer = 1234;
@@ -341,7 +390,15 @@ int main(void)
     game_object.wwise_world = game;
     pool[0x28] = 1;
 
+    char settings[400];
+    snprintf(settings, sizeof settings, "%s/settings.txt", getenv("LOCALAPPDATA"));
+    FILE* old = fopen(settings, "w"); /* from the last game: one good line and some that are not */
+    fputs("missile_blast.outer_radius=9\nstrafing_run.length=9999\nstrafing_run.duration=nan\nnapalm_blast.inner_radius=50\nnonsense\nround_blast.damage\n", old);
+    fclose(old);
     CHECK(hellforge_mod_init(&api, MOD) == 0);
+    CHECK(groups[GroupAt("mod/tg/buzzard_port/pursuit_missile_strike", NULL)].f[2].configured.data.f64 == 9.0);
+    CHECK(groups[GroupAt("mod/tg/buzzard_port/napalm_barrage", NULL)].f[1].configured.data.f64 == 1.6);
+    damage[13].standard_damage = 1500; damage[13].durable_damage = 1400; /* the Eagle 500kg's, as copied */
     /* the W.A.S.P.'s row as it is known: that is what lets the live sounds be written */
     *(uint64_t*)((uint8_t*)&blast[4] + 0x38) = 0x74CEB90B77ECB16Cull;
     *(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) = 7;
@@ -535,7 +592,7 @@ int main(void)
     {
         const float along = 90.0f + 3.0f + 80.0f * (float)(i - before) / (float)fired;
         CHECK(fabsf(landing[i].p[0] - 100.0f) < 4.0f && fabsf(landing[i].p[1] - along) < 2.5f);
-        Call c = {.strike = STRIKE_STRAFE, .beacon = {100.0f, 90.0f, 10.0f}, .hx = 0.0f, .hy = 1.0f};
+        Call c = {.strike = STRIKE_STRAFE, .beacon = {100.0f, 90.0f, 10.0f}, .hx = 0.0f, .hy = 1.0f, .length = 80.0f, .duration = 1.0f};
         Flight f;
         FlightAt(&c, g_strikes[STRIKE_STRAFE].release + g_strikes[STRIKE_STRAFE].release_step * (float)(i - before), &f);
         float dot = 0.0f;
@@ -543,8 +600,10 @@ int main(void)
         CHECK(dot > 0.999f); /* within 2.6 degrees of where the guns are fixed */
     }
     printf("  they come down from %.1f m to %.1f m past the beacon\n", (double)(landing[before].p[1] - 90.0f), (double)(landing[shots - 1].p[1] - 90.0f));
+    static const float runs[][2] = {{80, 1}, {20, 0.5f}, {20, 1}, {20, 3}, {80, 0.5f}, {80, 2}, {80, 3}, {160, 2}, {300, 0.5f}, {300, 1}, {300, 3}};
+    for (size_t i = 0; i < sizeof runs / sizeof runs[0]; i++)
     {
-        Call c = {.strike = STRIKE_STRAFE, .hx = 0.0f, .hy = 1.0f};
+        Call c = {.strike = STRIKE_STRAFE, .hx = 0.0f, .hy = 1.0f, .length = runs[i][0], .duration = runs[i][1]};
         Flight a, b;
         float lowest = 1e9f;
         FlightAt(&c, -11.0f, &a);
@@ -554,8 +613,94 @@ int main(void)
             for (int k = 0; k < 3; k++) CHECK(fabsf(b.at[k] - a.at[k]) < 2.0f && fabsf(b.forward[k] - a.forward[k]) < 0.05f);
             if (b.at[2] < lowest) lowest = b.at[2];
         }
-        printf("  lowest at %.0f m\n", (double)lowest);
+        printf("  %.0f m in %.1f s: lowest at %.0f m, above the beacon at %.2f s\n", (double)c.length, (double)c.duration, (double)lowest, (double)OverAt(&c));
         CHECK(lowest > 50.0f);
+    }
+
+    puts("-- the editor: the run's length and duration are the next call's, on the thrower's page, and go to the other players");
+    CHECK(n_groups == 8);
+    int run = GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "strafing_run");
+    CHECK(groups[run].def.field_count == 2 && groups[run].f[0].configured.data.f64 == 80.0 && groups[run].f[1].default_value.data.f64 == 1.0 && groups[run].used[0] == 80.0f);
+    CHECK(!Edit(run, "length", 1000, NULL, 0) && !Edit(run, "length", NAN, NULL, 0) && !Edit(run, "width", 50, NULL, 0));
+    for (size_t i = 0; i < sizeof runs / sizeof runs[0]; i++)
+    {
+        const float length = runs[i][0], duration = runs[i][1];
+        CHECK(Edit(run, "duration", (double)duration, "length", (double)length));
+        role = i % 2 == 0 ? HF_SESSION_HOST : HF_SESSION_SOLO;
+        before = shots;
+        Throw(STRIKE_STRAFE, 100.0f, 90.0f, 10.0f);
+        Run(27);
+        fired = shots - before;
+        CHECK(fired == (int)(duration * 50.0f + 0.5f) && units == destroyed && playing == 0 && groups[run].used[0] == length && groups[run].used[1] == duration);
+        CHECK(fabsf(shot_time[shots - 1] - shot_time[before] - duration + 0.02f) < 0.05f);
+        CHECK(role != HF_SESSION_HOST || (last_sent.length == length && last_sent.duration == duration));
+        float steepest = 0.0f;
+        for (int k = before; k < shots; k++)
+        {
+            const float along = 93.0f + length * (float)(k - before) / (float)fired;
+            CHECK(fabsf(landing[k].p[0] - 100.0f) < 4.0f && fabsf(landing[k].p[1] - along) < 2.6f);
+            steepest = fminf(steepest, shot_dir[k][2]);
+        }
+        printf("  %.0f m in %.1f s: %d rounds, from %.1f m to %.1f m, steepest %.0f degrees\n", (double)length, (double)duration, fired, (double)(landing[before].p[1] - 90.0f),
+               (double)(landing[shots - 1].p[1] - 90.0f), (double)(-asinf(steepest) * 57.3f));
+        CHECK(steepest > -0.71f); /* 45 degrees */
+    }
+
+    puts("-- another player's run is flown as they set it, and one that makes no sense is not");
+    role = HF_SESSION_HOST;
+    CHECK(Edit(run, "duration", 1, "length", 80));
+    Call theirs = {.strike = STRIKE_STRAFE, .beacon = {100.0f, 90.0f, 10.0f}, .hy = 1.0f, .clock = -8.0f, .length = 200.0f, .duration = 2.0f};
+    HfMessageEvent run_call = {{sizeof run_call, HF_ON_MESSAGE, 0}, 5, sizeof(Call), {0}};
+    for (int i = 0; i < 4; i++)
+    {
+        Call c = theirs;
+        if (i == 1) c.length = 1e9f;
+        if (i == 2) c.duration = 0.0f;
+        if (i == 3) c.length = NAN;
+        before = shots;
+        memcpy(run_call.data, &c, sizeof c);
+        listeners[HF_ON_MESSAGE](MOD, &run_call.info, NULL);
+        Run(26);
+        CHECK(shots == before + (i == 0 ? 100 : 0));
+        if (i == 0) CHECK(landing[shots - 1].p[1] > 90.0f + 190.0f);
+    }
+
+    puts("-- the editor: an explosion changes at once; a joined player has the host's, and their own again after");
+    int big = GroupAt("mod/tg/buzzard_port/500kg_bombing_run", NULL), nuke = GroupAt("mod/tg/buzzard_port/mini_nuke_strike", NULL);
+    int gas = GroupAt("mod/tg/buzzard_port/gas_barrage", NULL);
+    HfExplosionSettings* nuke_row = (HfExplosionSettings*)BlastRow(g_strikes[STRIKE_NUKE].blast), * big_row = (HfExplosionSettings*)BlastRow(g_strikes[STRIKE_500KG].blast);
+    CHECK(groups[nuke].f[0].default_value.data.f64 == 10000.0 && groups[nuke].f[1].default_value.data.f64 == 17.0 && groups[gas].def.field_count == 3);
+    CHECK(groups[nuke].used[0] == 10000.0f && groups[nuke].used[3] == 45.0f && damage[13].standard_damage == 1500 && damage[13].durable_damage == 1400);
+    CHECK(!Edit(nuke, "inner_radius", 30, NULL, 0)); /* past the outer one */
+    CHECK(nuke_row->inner_radius == 17.0f);
+    CHECK(Edit(nuke, "inner_radius", 30, "outer_radius", 40) && Edit(big, "damage", 200, NULL, 0) && Edit(gas, "outer_radius", 20, NULL, 0));
+    Run(1);
+    CHECK(nuke_row->inner_radius == 30.0f && nuke_row->outer_radius == 40.0f && nuke_row->shockwave_radius == 45.0f && damage[2].standard_damage == 10000);
+    CHECK(damage[13].standard_damage == 3000 && damage[13].durable_damage == 2800 && big_row->outer_radius == 25.0f && groups[nuke].used[1] == 30.0f);
+    CHECK(table[STRIKE_NUKE].v[1] == 30.0f && table[STRIKE_500KG].v[0] == 200.0f && table[STRIKE_GAS].v[1] == 20.0f && !table[STRIKE_SMOKE].on);
+    int sets = table[STRIKE_NUKE].sets;
+    Run(5);
+    CHECK(table[STRIKE_NUKE].sets == sets); /* once, not over and over */
+    role = HF_SESSION_JOINER;
+    table[STRIKE_NUKE].v[0] = 500.0f; table[STRIKE_NUKE].v[1] = 5.0f;
+    table[STRIKE_500KG].v[1] = NAN; /* what makes no sense is left out */
+    Run(1);
+    CHECK(damage[2].standard_damage == 500 && nuke_row->inner_radius == 5.0f && groups[nuke].used[0] == 500.0f && damage[13].standard_damage == 3000 && big_row->inner_radius == 10.0f);
+    role = HF_SESSION_SOLO;
+    Run(1);
+    CHECK(damage[2].standard_damage == 10000 && nuke_row->inner_radius == 30.0f);
+    rows_ready(MOD, HF_EVENT_PROJECTILES_READY, NULL); /* the rows are written anew: the player's numbers stay */
+    Run(1);
+    CHECK(nuke_row->inner_radius == 30.0f && damage[13].standard_damage == 3000);
+
+    puts("-- the file holds only what was changed");
+    {
+        char text[400];
+        FILE* file = fopen(settings, "r");
+        size_t n = file != NULL ? fread(text, 1, sizeof text - 1, file) : 0;
+        text[n] = 0;
+        if (file != NULL) fclose(file);
+        CHECK(!strcmp(text, "mini_nuke_blast.inner_radius=30\nmini_nuke_blast.outer_radius=40\nmissile_blast.outer_radius=9\ngas_blast.outer_radius=20\n500kg_blast.damage=200\n"));
     }
 
     HfStateEvent over = {{sizeof over, HF_ON_MISSION_END, 0}};

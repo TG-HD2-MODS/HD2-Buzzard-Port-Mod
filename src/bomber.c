@@ -353,7 +353,7 @@ void BomberTick(HfMod* mod, float dt)
         const Strike* s = &g_strikes[b->call.strike];
         if (ready < 0) ready = EngineCalls(mod, &e);
         b->call.clock += dt;
-        float now = b->call.clock, d = s->speed * (now - s->over); /* metres past the beacon */
+        float now = b->call.clock, d = s->speed * (now - OverAt(&b->call)); /* metres past the beacon */
         if (!ready || d > GONE_AFTER)
         {
             if (ready) Remove(mod, &e, b);

@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 8)
+# Buzzard Port (Pre-Release Build 9)
 
-Pre-Release Build 8. Testing: the Pursuit Missile Strike's burst looks the same on every call.
+Pre-Release Build 9. Testing: the strafing run and the explosions can be changed in the HellForge editor.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -43,11 +43,25 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 38 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
 - **200kg Bombing Run:** 25 bombs in three columns 16 m apart, from the beacon to 63 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
 - **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they come down around the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
-- **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 80 m past it. Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
+- **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 80 m past it (both can be changed, see below). Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
 - **Smoke Barrage:** 12 smoke bombs in three columns 14 m apart, from the beacon to 36 m past it. Each leaves the Eagle Smoke Strike's cloud.
 - **Gas Barrage:** 12 gas bombs over the same ground. Each leaves the Eagle Gas Airstrike's cloud.
 - **500kg Bombing Run:** 6 bombs in three columns 18 m apart, from the beacon to 48 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
+
+## Change them in the HellForge editor
+
+Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Besides HellForge's own fields its page has this mod's. Change them and press F9 or APPLY MOD GROUP.
+
+| Page | Group | Fields |
+|---|---|---|
+| Heavy Strafing Run | Strafing run | Length (20 to 300 m, 80 at first), Attack duration (0.5 to 3 s, 1 at first) |
+| Every strike but smoke | Explosion | Damage, full damage radius, outer radius, shockwave radius. The gas has no damage field, and the 500kg's is a percentage of the Eagle's. |
+
+- The strafing run's guns keep their rate of fire, so firing for longer means more rounds (50 a second), and a longer line spreads them further apart. The gun sound is a recording of one second, however long the run is.
+- A strafing run's changes count from your next call. An explosion's count at once. A bigger explosion reaches further but looks the same.
+- They are kept for your next games.
+- In co-op a strafing run flies as the player who called it has set it, and the explosions are the host's.
 
 ## What is the live game's and what is not
 
