@@ -13,7 +13,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 5
+#define PORT_BUILD 6
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -28,7 +28,7 @@
 #define BAY_DROP 1.0f        /* metres from the aircraft's origin down to where a bomb is let go */
 #define MAX_BOMBS 25
 
-typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_BOMBS, STRIKE_MISSILES, STRIKE_STRAFE, STRIKE_COUNT } StrikeId;
+typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_BOMBS, STRIKE_MISSILES, STRIKE_STRAFE, STRIKE_SMOKE, STRIKE_GAS, STRIKE_500KG, STRIKE_COUNT } StrikeId;
 
 typedef struct Strike
 {
@@ -41,6 +41,7 @@ typedef struct Strike
     int bombs;           /* those that fall and are seen to */
     int split;           /* missiles in each, let out `open` metres above the beacon; 0: it is a bomb that lands */
     float open;
+    float fuse;          /* seconds a bomb lies in the ground before its blast; 0: it goes off as it lands */
     int rounds;          /* fired by the guns in place of bombs; release and near, row, side are then the rounds' */
     float release, release_step; /* when the first bomb leaves the aircraft, and the time between two */
     float land, land_step;       /* when the first bomb lands, and the time between two */
@@ -86,7 +87,7 @@ void FlightAt(const Call* call, float clock, Flight* out);
 void BomberStart(HfMod* mod, const Call* call);
 void BomberTick(HfMod* mod, float dt);
 void BomberClear(HfMod* mod);
-void BombLies(HfMod* mod, const float at[3], const float dir[3], float seconds);
+void BombLies(HfMod* mod, uint32_t strike, const float at[3], const float dir[3], float seconds);
 void BombLanded(HfMod* mod, uint32_t strike, const float at[3]);
 
 uint32_t MissileSeen(HfMod* mod, uint32_t unit, const float at[3], const float dir[3]); /* the unit it is drawn as; 0 starts one */
@@ -104,6 +105,7 @@ void RearmTick(HfMod* mod, float dt);
 int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */
 float SlotArrival(HfMod* mod, uint32_t type); /* seconds until the call last made of a stratagem arrives, as its slot says. Under 0: not known */
 void RearmClear(void);
+void RearmLanded(void); /* the mission has begun for this player */
 
 /* main.c */
 int IsHost(HfMod* mod);

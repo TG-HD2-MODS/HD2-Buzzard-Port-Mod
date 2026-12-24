@@ -406,12 +406,13 @@ void BomberTick(HfMod* mod, float dt)
     }
 }
 
-/* The mini-nuke stuck in the ground where it hit, nose first, until it goes off. */
-void BombLies(HfMod* mod, const float at[3], const float dir[3], float seconds)
+/* A bomb with a fuse stuck in the ground where it hit, nose first, until it goes off. */
+void BombLies(HfMod* mod, uint32_t strike, const float at[3], const float dir[3], float seconds)
 {
     Engine e;
     if (!EngineCalls(mod, &e)) return;
     LieDown(mod, &e, at, dir, seconds);
+    if (strike != STRIKE_NUKE) return;
     Lying* l = StopFalling(&e, SOUND_NUKE_FALLING, 2.5f); /* the landing sound's length */
     if (l != NULL) HF_API(mod)->log(mod, "mini-nuke: landing sound %llu (0: not played)", (unsigned long long)Sound(mod, &e, l->unit, SOUND_NUKE_LANDED));
 }

@@ -18,7 +18,7 @@ static HfEventCallback rows_ready;
 static HfDamageInfo damage[16];
 static HfExplosionSettings blast[16];
 static HfProjectileSettings shot[16];
-static HfStratagemSettings strat[8];
+static HfStratagemSettings strat[16];
 #define REARM (150u + STRIKE_COUNT)
 static uint32_t n_damage, n_blast, n_shot, n_strat, role, sent;
 static Call last_sent;
@@ -36,6 +36,8 @@ static int shots, blasts, waiting, units, destroyed;
 #define SHOTS 1024
 static float shot_from[SHOTS][3], shot_dir[SHOTS][3], shot_time[SHOTS], now_s, nuke_at;
 static uint32_t shot_type[SHOTS];
+static float big_at[8];
+static int bigs;
 /* the game's projectile pool, for the missiles */
 static uint8_t pool[0xE5040 + 0x800 * 4];
 #define POOL_COUNT (*(uint32_t*)(pool + 0x30))
@@ -96,7 +98,8 @@ static int Blast(HfMod* m, uint32_t t, const float p[3])
 {
     (void)m; (void)p;
     CHECK(role != HF_SESSION_JOINER);
-    CHECK(t == g_strikes[STRIKE_NUKE].blast);
+    CHECK(t == g_strikes[STRIKE_NUKE].blast || t == g_strikes[STRIKE_500KG].blast);
+    if (t == g_strikes[STRIKE_500KG].blast) big_at[bigs++ % 8] = now_s;
     blasts++; nuke_at = now_s;
     return HF_ACT_REQUESTED;
 }
@@ -232,7 +235,7 @@ static void Run(float seconds)
             }
         for (; seen < shots; seen++)
         {
-            int nuke = shot_type[seen] == g_strikes[STRIKE_NUKE].bomb, which = 0;
+            int nuke = shot_type[seen] == g_strikes[STRIKE_NUKE].bomb || shot_type[seen] == g_strikes[STRIKE_500KG].bomb, which = 0;
             while (g_strikes[which].bomb != shot_type[seen]) which++;
             if (which == STRIKE_MISSILES) continue; /* flown below */
             float flat = sqrtf(shot_dir[seen][0] * shot_dir[seen][0] + shot_dir[seen][1] * shot_dir[seen][1]), s;
@@ -358,6 +361,10 @@ int main(void)
     Run(1);
     CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[STRIKE_COUNT].delivery == 7 && strat[STRIKE_COUNT].type == REARM && strat[STRIKE_COUNT].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
     CHECK(SLOTS == 3);
+    SLOT_USES(1)--; /* aboard the ship: no Rearm is offered, whatever the slots say */
+    Run(1);
+    CHECK(SLOTS == 3);
+    SLOT_USES(1)++;
 
     puts("-- napalm: 25 bombs in three columns, the aircraft from behind the thrower");
     float began = now_s;
@@ -458,6 +465,27 @@ int main(void)
     {
         const float* p = landing[before + i].p;
         CHECK(fabsf(p[0] - 100.0f) < 18.0f && p[1] > 110.0f && p[1] < 110.0f + 66.0f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
+    }
+
+    static const struct { StrikeId strike; int bombs; float row, side, land, step; const char* name; } carpets[] = {
+        {STRIKE_SMOKE, 12, 3.0f, 14.0f, -0.55f, 0.13f, "smoke"}, {STRIKE_GAS, 12, 3.0f, 14.0f, -0.55f, 0.13f, "gas"}, {STRIKE_500KG, 6, 9.0f, 18.0f, -0.8f, 0.25f, "500kg"}};
+    for (int c = 0; c < 3; c++)
+    {
+        printf("-- %s: %d bombs from the beacon on, each drawn to its blast\n", carpets[c].name, carpets[c].bombs);
+        before = shots;
+        landed_drawn = 0;
+        units_before = units; gone_before = destroyed;
+        bigs = 0;
+        began = now_s;
+        Throw(carpets[c].strike, 100.0f, 110.0f, 10.0f);
+        Run(26);
+        CHECK(shots == before + carpets[c].bombs && landed_drawn == carpets[c].bombs && coming_in == 0 && playing == 0 && units - units_before == destroyed - gone_before);
+        for (int i = 0; i < carpets[c].bombs; i++)
+        {
+            const float* p = landing[before + i].p, due = 10.05f + carpets[c].land + carpets[c].step * (float)i;
+            CHECK(fabsf(p[0] - 100.0f - carpets[c].side * column[i % 3]) < 1.6f && fabsf(p[1] - 113.0f - carpets[c].row * (float)i) < 1.6f && fabsf(landing[before + i].at_s - began - due) < 0.08f);
+            if (carpets[c].strike == STRIKE_500KG) CHECK(bigs == 6 && fabsf(big_at[i] - began - due - 0.8f) < 0.1f); /* the first as the countdown ends */
+        }
     }
 
     puts("-- pursuit missiles: 12 cases burst in a line, 4 missiles each, and each enemy is hit by its share");

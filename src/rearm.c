@@ -35,13 +35,17 @@ _Static_assert(sizeof(Slot) == SLOT_SIZE && offsetof(Slot, cooldown_end) == 0x18
 static uint32_t g_type;
 static uint64_t g_end;  /* when the rearm under way is over; 0: none */
 static uint64_t g_seen; /* the cooldown the Rearm's slot was last known to have */
+static int g_landed;    /* aboard the ship the slots can be short of uses too, with nothing to rearm */
 static float g_empty;   /* seconds every strike has been out of uses */
 
 void RearmClear(void)
 {
     g_end = g_seen = 0;
     g_empty = 0.0f;
+    g_landed = 0;
 }
+
+void RearmLanded(void) { g_landed = 1; }
 
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading)
 {
@@ -154,7 +158,7 @@ void RearmTick(HfMod* mod, float dt)
     RearmRow(mod);
     HfClock* game_clock = hf_global_Clock(mod);
     uint8_t* record = LocalRecord(mod);
-    if (game_clock == NULL || record == NULL || *SlotCount(record) > SLOTS_MAX) return;
+    if (!g_landed || game_clock == NULL || record == NULL || *SlotCount(record) > SLOTS_MAX) return;
     uint64_t now = game_clock->now;
     Slot* slots = Slots(record);
     uint32_t count = *SlotCount(record), strikes = 0, empty = 0, lacking = 0, own = SLOTS_MAX, sample = SLOTS_MAX;

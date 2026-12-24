@@ -158,6 +158,7 @@ static void TakeUses(HfMod* mod)
         }
         Start(mod, u->strike, u->where, -left);
     }
+    if (g_use_count != 0) RearmLanded();
     g_use_count = 0;
 }
 
@@ -226,6 +227,7 @@ static void OnExplosion(HfMod* mod, const HfExplosionEvent* e, void* user)
 {
     (void)user;
     /* Buzzard Bomber learns its player the same way: the hellpod's own blast belongs to who was in it */
+    if (e->type == HELLPOD_BLAST) RearmLanded();
     if (e->type == HELLPOD_BLAST && e->owner != 0) g_dropped = e->owner;
     StrikesExplosion(mod, e);
 }
