@@ -1,6 +1,6 @@
-# Buzzard, Official Port (Pre-Release Build 7)
+# Buzzard Port (Pre-Release Build 8)
 
-Pre-Release Build 7. Testing: the longer Heavy Strafing Run.
+Pre-Release Build 8. Testing: the Pursuit Missile Strike's burst looks the same on every call.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
@@ -55,7 +55,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **The other three's numbers:** uses, cooldowns, damage, armour penetration, demolition, radii and the number of bombs, cases and rounds are from the community's list of the live game's stats.
 - **Measured from a recording of the live game:** the way in from behind the thrower, the aircraft's height (170 m for the Mini-Nuke, 200 m for the Barrage) and speed (170 and 110 m/s), where and when each bomb leaves it and lands, and the mini-nuke's 0.7 second fuse. These are close, not exact.
 - **The other three, from the live game's files:** names, descriptions, icons, the missile's model, their fly-by, incoming, gun and blast sounds, and the strafing rounds' blast. The older build already has the 200kg bomb's blast (it is the Eagle Airstrike's) and the missile's (the W.A.S.P. launcher's). When the launch, the guns and the bombs come is taken from their sounds.
-- **The Pursuit Missile Strike's look, from a recording of the live game:** the line of bursts, the time between them, and about 4 missiles from each. How far the line runs and how high it bursts are estimates. The burst itself has two looks, which take turns from one call to the next until one is picked: an effect from the live strike's package, and the Orbital Airburst Strike's, which has darker smoke.
+- **The Pursuit Missile Strike's look, from a recording of the live game:** the line of bursts, the time between them, and about 4 missiles from each. How far the line runs and how high it bursts are estimates. The burst itself is an effect from the live strike's package.
 - **The other three, filled in by this mod:** their codes and call-in times, the bombing run's and the strafing run's pattern, the strafing dive, and how the missiles steer. The missile's model is 12 cm long, so it is drawn 8 times its size.
 - **Smoke, gas and 500kg, from the live game's files:** the bombs' model and the blasts' effects, which are the Eagles' and in the older build too, and the 500kg's icon, which is the 200kg's. Their damage, clouds and blast sounds are the Eagles' as they are, and their pattern is this mod's. The smoke and gas icons are drawn for this mod, after the others.
 - **Bombs:** the model is the one the live strikes use. It is drawn at 1.5 times its size, which is how it looks in the recording.

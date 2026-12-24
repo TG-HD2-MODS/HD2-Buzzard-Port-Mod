@@ -7,8 +7,7 @@
 #define BOMB_UNIT 0x71E52F800636B336ull /* the vanilla bomb model, which the live mini-nuke wears too */
 #define MISSILE_UNIT 0xFFB0F21DCC7B5E15ull /* the W.A.S.P. launcher's missile, which the live strike's is */
 /* effects the live packages hold, by role; the older build has the missiles' */
-#define CASE_BURST 0x7D10920778917072ull      /* the live strike's package holds it, and it fits a case of missiles bursting */
-#define CASE_BURST_DARK 0x7F2CD213CA53EFBCull /* the Orbital Airburst Strike's, whose smoke is darker */
+#define CASE_BURST 0x7D10920778917072ull /* a case of missiles bursting: the live strike's package holds it */
 #define MISSILE_TRAIL 0xBF87A56B321EFDC8ull
 #define ROUND_BLAST 0xB19F9D0328B5756Cull   /* where a strafing round hits */
 #define ENGINE_GLOW "tg/buzzard_port/engine_glow" /* the live aircraft's, made to last: the original ends after 6 s */

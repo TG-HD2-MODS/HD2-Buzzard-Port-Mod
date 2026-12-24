@@ -1,8 +1,8 @@
 {
   "format": 1,
   "id": "tg.buzzard-port",
-  "name": "Buzzard (official port)",
-  "version": "0.7.0",
+  "name": "Buzzard Port",
+  "version": "0.8.0",
   "description": "The live game's Buzzard stratagems on HellForge's older build: Mini-Nuke, Napalm, 200kg bombs, pursuit missiles, strafing run, smoke, gas, 500kg bombs and Rearm.",
   "gameplay": true,
   "code": {

@@ -21,11 +21,9 @@ typedef struct Bomber
     uint32_t guns[2];
     Bomb bombs[MAX_BOMBS];
     int sound;            /* 0: not played yet, 1: playing, 2: over */
-    int dark;             /* its cases of missiles burst with the darker smoke */
     Call call;            /* its clock runs on */
 } Bomber;
 static Bomber g_bombers[8];
-static uint32_t g_missile_calls;
 /* A bomb's unit that is only there for a while: the mini-nuke in the ground, or buried out of sight where one is about to
  * land, for its sounds to come from. */
 typedef struct Lying { int active; uint32_t falling, unit; float t; } Lying; /* falling: the sound event that plays from it, or 0 */
@@ -226,7 +224,6 @@ void BomberStart(HfMod* mod, const Call* call)
     {
         if (g_bombers[i].active) continue;
         g_bombers[i] = (Bomber){.active = 1, .call = *call};
-        if (call->strike == STRIKE_MISSILES) g_bombers[i].dark = g_missile_calls++ % 2; /* by turns, so that both are seen */
         return;
     }
     HF_API(mod)->log(mod, "aircraft: eight are flying, so this strike goes without");
@@ -252,15 +249,15 @@ static uint64_t BuriedSound(HfMod* mod, const Engine* e, Bomb* bomb, const float
 }
 
 /* A case of pursuit missiles bursts: it is gone, with a flash and smoke, and is heard from the ground under it. */
-static void Open(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], float ground, int dark, int first)
+static void Open(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], float ground, int first)
 {
     const HfApi* hf = HF_API(mod);
     const float under[3] = {at[0], at[1], ground};
-    HfEffect smoke = {.size = sizeof smoke, .particles = dark ? CASE_BURST_DARK : CASE_BURST, .position = {at[0], at[1], at[2]}};
+    HfEffect smoke = {.size = sizeof smoke, .particles = CASE_BURST, .position = {at[0], at[1], at[2]}};
     uint32_t shown = 0;
     uint64_t heard = bomb->unit != 0 ? BuriedSound(mod, e, bomb, under, SOUND_MISSILES_OPEN) : 0;
     if (hf->size >= offsetof(HfApi, play_effect) + sizeof hf->play_effect && hf->play_effect != NULL) shown = hf->play_effect(mod, &smoke);
-    if (first) hf->log(mod, "missiles: the first case opens, sound %llu, %s burst %u (0: none)", (unsigned long long)heard, dark ? "dark" : "live", shown);
+    if (first) hf->log(mod, "missiles: the first case opens, sound %llu, burst %u (0: none)", (unsigned long long)heard, shown);
     TakeBomb(e, bomb);
 }
 
@@ -277,7 +274,7 @@ static void MoveBombs(HfMod* mod, const Engine* e, Bomber* b)
         if (bomb->over) continue;
         BombFall(&b->call, i, &f);
         if (now < f.release) continue;
-        if (s->split != 0 && now >= f.land) { Open(mod, e, bomb, f.to, b->call.beacon[2], b->dark, i == 0); continue; }
+        if (s->split != 0 && now >= f.land) { Open(mod, e, bomb, f.to, b->call.beacon[2], i == 0); continue; }
         if (now > f.land + MISSED) { TakeBomb(e, bomb); continue; }
         float part = (now - f.release) / (f.land - f.release), line[3], at[3], length = 0.0f, rows[9];
         for (int k = 0; k < 3; k++) { line[k] = f.to[k] - f.from[k]; at[k] = f.from[k] + line[k] * part; length += line[k] * line[k]; }

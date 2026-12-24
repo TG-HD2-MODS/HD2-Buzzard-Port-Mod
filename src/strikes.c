@@ -424,8 +424,7 @@ static const uint64_t kPackages[] = {
     0xD2CEBF1FEDB86A19ull, /* Eagle Gas Airstrike */
     0x346D785D6CA13FF4ull, /* the Portable Hellbomb */
     0x1E33CC1600FF38F3ull, /* Eagle Airstrike */
-    0x5795E99A988D10B7ull, /* the W.A.S.P. launcher */
-    0xF51342B25542A582ull, /* the Orbital Airburst Strike: the darker of the two looks of a case bursting */
+    0x5795E99A988D10B7ull, /* the W.A.S.P. launcher: also a case of missiles bursting */
     0x530BB611A14B6CE3ull, /* the Spear: the missiles' trail */
     0xE72D3E9B05C3DB0Bull, /* the EXO-49's autocannon and its blast */
     0x54DC633A67BAA93Dull,
