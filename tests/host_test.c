@@ -107,7 +107,7 @@ static Object objects[4096];
 static uint32_t n_objects;
 static int playing, posts, falls, landings, incoming, stops, coming_in, smokes;
 static float flyby_at, opened[12], lowest; /* lowest: the least height of a missile more than 50 m from its end */
-static int opens;
+static int opens, dark_smokes;
 static HfGame game_object;
 static HfWwiseApi wwise;
 static Object* Of(uint32_t h) { return h >= 1 && h <= n_objects && objects[h - 1].alive ? &objects[h - 1] : NULL; }
@@ -154,7 +154,7 @@ static void* SourceObject(void* w, uint32_t s) { (void)w; return Of(s); }
 static void Pose(uint32_t h, int32_t n, const float* p) { (void)n; CHECK(Of(h) != NULL); memcpy(Of(h)->pose, p, 64); }
 static void Update(void* w, void* u) { (void)w; (void)u; }
 static void Destroy(void* w, const uint32_t* u, uint32_t n) { (void)w; for (uint32_t i = 0; i < n; i++) { CHECK(Of(u[i]) != NULL); Of(u[i])->alive = 0; destroyed++; } }
-static uint32_t PlayEffect(HfMod* m, const HfEffect* e) { (void)m; CHECK(e->size == sizeof *e && e->particles == MISSILE_SMOKE && e->entity == 0); return (uint32_t)++smokes; }
+static uint32_t PlayEffect(HfMod* m, const HfEffect* e) { (void)m; CHECK(e->size == sizeof *e && (e->particles == CASE_BURST || e->particles == CASE_BURST_DARK) && e->entity == 0); dark_smokes += e->particles == CASE_BURST_DARK; return (uint32_t)++smokes; }
 static uint32_t Find(HfMod* m, const HfEntityQuery* q, HfFoundEntity* out, uint32_t n)
 {
     (void)m;
@@ -484,13 +484,14 @@ int main(void)
     CHECK(lowest > 25.0f);
 
     puts("-- pursuit missiles with nobody there: they come down around the beacon, the first ahead of it");
+    CHECK(dark_smokes == 0);
     n_hits = enemies = 0;
     lowest = 1e9f;
     Throw(STRIKE_MISSILES, 100.0f, 90.0f, 10.0f);
     Run(24);
     printf("  the first at %.0f m ahead, from %.2f s to %.2f s; lowest far from its end: %.0f m\n", (double)(hits[0][1] - 90.0f), (double)(hit_time[0] - opened[0]),
            (double)(hit_time[47] - opened[0]), (double)(lowest - 10.0f));
-    CHECK(n_hits == 48 && lowest > 25.0f);
+    CHECK(n_hits == 48 && lowest > 25.0f && dark_smokes == 12); /* the second call has the other look */
     for (int i = 0; i < n_hits; i++) CHECK(hypotf(hits[i][0] - 100.0f, hits[i][1] - 102.0f) < 45.0f && (i > 3 || hits[i][1] > 90.0f));
 
     puts("-- strafing run: the rounds leave the guns, sweep over the beacon, and the nose points at them");
