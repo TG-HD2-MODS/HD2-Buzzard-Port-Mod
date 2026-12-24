@@ -3,20 +3,24 @@
 
 #define HELLDIVER 0x4D1C334D294DFA97ull /* the entity type of a player's body */
 #define HELLPOD_BLAST 113u
-#define AFTER_START 0.95f  /* seconds of the countdown gone when the game counts the use. The next call uses what the last one showed */
 #define NEAR_SELF 3.0f     /* metres: a use this close to the thrower may be the thrower's place and not the beacon's */
+#define WAITS_MAX 60.0f    /* seconds: no countdown is longer */
 #define NOT_EARLY (-9.0f)  /* the clock a call starts at when its beginning was missed: late, but whole */
 
 static uint32_t g_body, g_dropped; /* this player's Helldiver: from what it holds, and from the hellpod it came in */
 static float g_hx, g_hy = 1.0f;    /* the direction of the last throw that had one */
-static float g_after = AFTER_START;
+/* A mission can make every countdown longer or shorter. How much is read from the stratagem's slot as it is used, and the last
+ * countdown shows it too: what it took against what it takes with no modifier, and whether the slot was right. */
+static float g_stretch = 1.0f;
+static int g_slot_wrong;
 
 /* A strike's use as the game counts it, kept for the tick; and a call that has begun, until its countdown is seen to end. */
 typedef struct Use { uint32_t strike, player; float where[3]; } Use;
 static Use g_uses[8];
 static uint32_t g_use_count;
-typedef struct Begun { int on; float t, beacon[3]; } Begun;
+typedef struct Begun { int on; float t, expected, slot, beacon[3]; } Begun; /* expected: how long it was taken to be; slot: as its slot said */
 static Begun g_begun[STRIKE_COUNT][4];
+static struct { int on; Call call; } g_waiting[8]; /* calls whose countdown is longer than the strike: they begin when that much is left */
 static HfFn_UseListStratagem g_use_list;
 
 /* Solo, or the lobby's host: the only machine that may fire bombs and set off blasts. */
@@ -89,8 +93,26 @@ static int BallPosition(HfMod* mod, uint32_t type, float out[3])
 /* A call begins, on the thrower's machine or, by its message, on another. */
 static void Begin(HfMod* mod, const Call* call)
 {
+    if (call->clock < AFTER_START - g_strikes[call->strike].call_in)
+        for (size_t i = 0; i < sizeof g_waiting / sizeof g_waiting[0]; i++)
+        {
+            if (g_waiting[i].on) continue;
+            g_waiting[i].on = 1;
+            g_waiting[i].call = *call;
+            return;
+        }
     BomberStart(mod, call);
     if (IsHost(mod)) StrikesStart(mod, call);
+}
+
+static void WaitForStart(HfMod* mod, float dt)
+{
+    for (size_t i = 0; i < sizeof g_waiting / sizeof g_waiting[0]; i++)
+    {
+        if (!g_waiting[i].on || (g_waiting[i].call.clock += dt) < AFTER_START - g_strikes[g_waiting[i].call.strike].call_in) continue;
+        g_waiting[i].on = 0;
+        Begin(mod, &g_waiting[i].call);
+    }
 }
 
 /* This player's strike: the flight goes from behind the thrower over the beacon. */
@@ -117,6 +139,19 @@ static void Start(HfMod* mod, uint32_t strike, const float beacon[3], float cloc
 
 static void Grounded(float at[3]) { if (at[2] > 400.0f) at[2] -= 800.0f; } /* some deliveries give the height with 800 m added */
 
+/* Seconds until the countdown of a call that was just used ends. */
+static float Countdown(HfMod* mod, const Strike* s, float* slot)
+{
+    const float plain = s->call_in - AFTER_START;
+    const char* by = "the last one";
+    float left = plain * g_stretch;
+    *slot = SlotArrival(mod, s->type);
+    if (!g_slot_wrong && *slot > 0.25f * plain && *slot < 4.0f * plain) { left = *slot; by = "its slot"; }
+    HF_API(mod)->log(mod, "%s: countdown %.2f s by %s, %.2f with no modifier, %.2f by the last one, slot says %.2f", s->title, (double)left, by, (double)plain,
+                     (double)(plain * g_stretch), (double)*slot);
+    return left;
+}
+
 static void TakeUses(HfMod* mod)
 {
     const HfApi* hf = HF_API(mod);
@@ -137,15 +172,16 @@ static void TakeUses(HfMod* mod)
             if (!has_ball) { hf->log(mod, "%s: that may be the thrower's place, so the beacon is waited for", s->title); continue; }
             memcpy(beacon, ball, sizeof beacon);
         }
+        float slot, left = Countdown(mod, s, &slot);
         for (int i = 0; i < 4; i++)
         {
             Begun* b = &g_begun[u->strike][i];
             if (b->on) continue;
-            *b = (Begun){.on = 1};
+            *b = (Begun){.on = 1, .expected = left, .slot = slot};
             memcpy(b->beacon, beacon, sizeof b->beacon);
             break;
         }
-        Start(mod, u->strike, beacon, g_after - s->call_in);
+        Start(mod, u->strike, beacon, -left);
     }
     g_use_count = 0;
 }
@@ -177,10 +213,15 @@ static void OnStratagem(HfMod* mod, const HfStratagemEvent* e, void* user)
         Grounded(beacon);
         for (int k = 0; k < 4; k++) if (g_begun[i][k].on && (first == NULL || g_begun[i][k].t > first->t)) first = &g_begun[i][k];
         if (first == NULL) { hf->log(mod, "%s: its beginning was missed", g_strikes[i].title); Start(mod, i, beacon, NOT_EARLY); return; }
-        float after = g_strikes[i].call_in - first->t;
-        hf->log(mod, "%s: the countdown ended %.2f s after the use, so that came %.2f s in (taken as %.2f), and %.1f m from where the beacon was taken to be",
-                g_strikes[i].title, (double)first->t, (double)after, (double)g_after, (double)Apart(beacon, first->beacon));
-        if (after > -0.5f && after < 3.0f) g_after = after;
+        float stretch = first->t / (g_strikes[i].call_in - AFTER_START);
+        hf->log(mod, "%s: the countdown ended %.2f s after the use (taken as %.2f, x%.2f), and %.1f m from where the beacon was taken to be",
+                g_strikes[i].title, (double)first->t, (double)first->expected, (double)stretch, (double)Apart(beacon, first->beacon));
+        if (stretch > 0.25f && stretch < 4.0f) g_stretch = stretch;
+        if (first->slot > 0.0f && fabsf(first->slot - first->t) > 0.3f && !g_slot_wrong)
+        {
+            g_slot_wrong = 1;
+            hf->log(mod, "the slot's time was not the countdown's, so the next calls go by this one");
+        }
         first->on = 0;
         return;
     }
@@ -199,7 +240,7 @@ static void OnMessage(HfMod* mod, const HfMessageEvent* e, void* user)
     if (e->bytes != sizeof call) return;
     memcpy(&call, e->data, sizeof call);
     float length = call.hx * call.hx + call.hy * call.hy; /* false for a NaN too */
-    int sound = call.strike < STRIKE_COUNT && length > 0.98f && length < 1.02f && call.clock > -60.0f && call.clock < 1.0f;
+    int sound = call.strike < STRIKE_COUNT && length > 0.98f && length < 1.02f && call.clock > -WAITS_MAX && call.clock < 1.0f;
     for (int k = 0; k < 3; k++) sound = sound && fabsf(call.beacon[k]) < 100000.0f;
     if (!sound) { HF_API(mod)->log(mod, "a call that makes no sense came in and is ignored"); return; }
     HF_API(mod)->log(mod, "%s: called by another player", g_strikes[call.strike].title);
@@ -224,6 +265,8 @@ static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
     g_body = g_dropped = 0;
     g_use_count = 0;
     memset(g_begun, 0, sizeof g_begun);
+    memset(g_waiting, 0, sizeof g_waiting);
+    g_stretch = 1.0f;
 }
 
 static void OnRows(HfMod* mod, HfEvent event, void* user)
@@ -237,7 +280,8 @@ static void Tick(HfMod* mod, float dt, void* user)
     (void)user;
     for (int i = 0; i < STRIKE_COUNT; i++)
         for (int k = 0; k < 4; k++)
-            if (g_begun[i][k].on && (g_begun[i][k].t += dt) > 30.0f) g_begun[i][k].on = 0; /* its countdown was never seen to end */
+            if (g_begun[i][k].on && (g_begun[i][k].t += dt) > WAITS_MAX) g_begun[i][k].on = 0; /* its countdown was never seen to end */
+    WaitForStart(mod, dt);
     TakeUses(mod);
     StrikesTick(mod, dt);
     MissilesTick(mod, dt);

@@ -13,13 +13,15 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 3
+#define PORT_BUILD 4
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
 #ifndef SHIP_UPGRADES
 #define SHIP_UPGRADES 0
 #endif
+
+#define AFTER_START 0.95f    /* seconds of the countdown gone when the game counts the use */
 
 /* Every time below is on the call's own clock, in seconds: 0 is the moment the beacon's countdown ends. */
 #define GONE_AFTER 1000.0f   /* metres past the beacon it is taken away at */
@@ -99,6 +101,7 @@ void MissilesClear(HfMod* mod);
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading);
 void RearmTick(HfMod* mod, float dt);
 int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */
+float SlotArrival(HfMod* mod, uint32_t type); /* seconds until the call last made of a stratagem arrives, as its slot says. Under 0: not known */
 void RearmClear(void);
 
 /* main.c */

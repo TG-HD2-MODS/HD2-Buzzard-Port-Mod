@@ -27,7 +27,8 @@ typedef struct Slot
     uint32_t type, uses;
     uint8_t unknown_08[0x10];
     uint64_t cooldown_end; /* microseconds, on the game's clock */
-    uint8_t unknown_20[0x10];
+    uint64_t arrival;      /* when the last call arrives, which the cooldown is counted from */
+    uint8_t unknown_28[0x8];
 } Slot;
 _Static_assert(sizeof(Slot) == SLOT_SIZE && offsetof(Slot, cooldown_end) == 0x18, "a slot's layout");
 
@@ -111,6 +112,20 @@ static const Strike* StrikeOf(uint32_t type)
 {
     for (int i = 0; i < STRIKE_COUNT; i++) if (type != 0 && g_strikes[i].type == type) return &g_strikes[i];
     return NULL;
+}
+
+/* The game adds a cooldown to the time the call arrives, so the slot holds that time, with whatever a mission does to it. */
+float SlotArrival(HfMod* mod, uint32_t type)
+{
+    HfClock* clock = hf_global_Clock(mod);
+    uint8_t* record = LocalRecord(mod);
+    if (clock == NULL || record == NULL || *SlotCount(record) > SLOTS_MAX) return -1.0f;
+    for (uint32_t i = 0; i < *SlotCount(record); i++)
+    {
+        const Slot* s = &Slots(record)[i];
+        if (s->type == type) return s->arrival > clock->now ? (float)(s->arrival - clock->now) / 1e6f : -1.0f;
+    }
+    return -1.0f;
 }
 
 /* The strikes stay on cooldown until the rearm is over. */

@@ -1,6 +1,6 @@
-# Buzzard, Official Port (Build 3)
+# Buzzard, Official Port (Build 4)
 
-Build 3. Testing: the 200kg Bombing Run, the Pursuit Missile Strike and the Heavy Strafing Run.
+Build 4. Testing: strikes land as the countdown ends on missions that change call-in times.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
@@ -28,6 +28,8 @@ them are in this repository. It is a separate mod from Buzzard Bomber, and both 
 | Buzzard Rearm | up left down right up up | at once | unlimited | 300 s |
 
 \* These three are in the live game's files but not yet in play, so their codes, times, uses and damage are not known. Those here are this mod's own.
+
+Some missions make call-in times longer or shorter. Every strike follows the countdown the mission really has.
 
 These are a ship's with no upgrades. `SHIP_UPGRADES` in `src/port.h` gives the upgraded ones: one more use of each strike, a Mini-Nuke
 cooldown of 22.5 s and a rearm of 240 s.
@@ -65,4 +67,4 @@ cooldown of 22.5 s and a rearm of 240 s.
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
-strike, the rearm, a joined player and a mission that ends in the middle of a strike. `tools/make_doors.py` writes the bay doors' animation.
+strike, the rearm, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tools/make_doors.py` writes the bay doors' animation.

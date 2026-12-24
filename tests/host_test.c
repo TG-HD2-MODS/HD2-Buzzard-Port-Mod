@@ -279,12 +279,17 @@ static uint8_t* Slot(int i) { return history + 0x1C0 + i * 0x30; }
 #define SLOT_TYPE(i) (*(uint32_t*)Slot(i))
 #define SLOT_USES(i) (*(uint32_t*)(Slot(i) + 4))
 #define SLOT_END(i) (*(uint64_t*)(Slot(i) + 0x18))
+#define SLOT_ARRIVAL(i) (*(uint64_t*)(Slot(i) + 0x20))
 #define SLOTS (*(uint32_t*)(history + 0x7C0))
+static float modifier = 1.0f, slot_says; /* how much longer the mission makes every countdown, and what the slot has it at: 0 for no time */
 static int missed; /* the start of a call is not seen */
 /* The beacon is down: the game counts the use a second in, and the countdown ends when the row says. */
 static void Throw(uint32_t strike, float x, float y, float z)
 {
     for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == g_strikes[strike].type) SLOT_USES(i)--;
+    const float countdown = (g_strikes[strike].call_in - 0.95f) * modifier;
+    for (uint32_t i = 0; i < SLOTS; i++)
+        if (SLOT_TYPE(i) == g_strikes[strike].type && slot_says != 0.0f) SLOT_ARRIVAL(i) = game_clock.now + (uint64_t)((g_strikes[strike].call_in - 0.95f) * slot_says * 1e6f);
     const float at[3] = {x, y, z};
     const uint32_t use[3] = {g_strikes[strike].type, 0, 55};
     int before = used;
@@ -298,7 +303,7 @@ static void Throw(uint32_t strike, float x, float y, float z)
     {
         if (ending[i].on) continue;
         ending[i].on = 1;
-        ending[i].at_s = now_s + g_strikes[strike].call_in - 0.95f;
+        ending[i].at_s = now_s + countdown;
         ending[i].e = (HfStratagemEvent){{sizeof(HfStratagemEvent), HF_ON_STRATAGEM, 0}, g_strikes[strike].type, 0, {x, y, z}};
         break;
     }
@@ -513,11 +518,58 @@ int main(void)
         CHECK(lowest > 50.0f);
     }
 
+    HfStateEvent over = {{sizeof over, HF_ON_MISSION_END, 0}};
+    puts("-- the mission makes countdowns 1.5 times as long, or half: the strike follows its slot, from the first call on");
+    for (int i = 0; i < 2; i++)
+    {
+        slot_says = modifier = i == 0 ? 1.5f : 0.5f;
+        listeners[HF_ON_MISSION_END](MOD, &over.info, NULL); listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
+        SLOTS = 3; /* the nuke's is the second */
+        SLOT_USES(1) = 1;
+        blasts_before = blasts;
+        began = now_s;
+        Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
+        Run(24);
+        CHECK(blasts == blasts_before + 1 && fabsf(nuke_at - began - 9.05f * modifier) < 0.1f && units == destroyed && playing == 0);
+    }
+
+    puts("-- the slot does not have it: the first call is early, the next is right, also for another strike");
+    modifier = 1.5f;
+    for (int wrong = 0; wrong < 2; wrong++) /* it says nothing; it says the plain time */
+    {
+        slot_says = wrong ? 1.0f : 0.0f;
+        listeners[HF_ON_MISSION_END](MOD, &over.info, NULL); listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
+        SLOTS = 3;
+        SLOT_USES(1) = 2;
+        Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
+        Run(24);
+        began = now_s;
+        SLOT_USES(1) = 1;
+        Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
+        Run(24);
+        CHECK(fabsf(nuke_at - began - 9.05f * 1.5f) < 0.1f);
+        before = shots;
+        began = now_s;
+        Throw(STRIKE_STRAFE, 100.0f, 90.0f, 10.0f);
+        Run(26);
+        CHECK(fabsf(shot_time[before] - flyby_at - 7.1f) < 0.12f && fabsf(shot_time[before] - began - 8.05f * 1.5f + 0.85f) < 0.1f);
+    }
+
+    puts("-- another player's call with a long countdown waits here too");
+    blasts_before = blasts;
+    began = now_s;
+    Call late = {.strike = STRIKE_NUKE, .beacon = {60.0f, 50.0f, 12.0f}, .hx = 1.0f, .clock = -13.5f};
+    memcpy(m.data, &late, sizeof late);
+    listeners[HF_ON_MESSAGE](MOD, &m.info, NULL);
+    Run(24);
+    CHECK(blasts == blasts_before + 1 && fabsf(nuke_at - began - 13.5f) < 0.1f);
+    modifier = 1.0f; slot_says = 0.0f;
+    listeners[HF_ON_MISSION_END](MOD, &over.info, NULL); listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
+
     puts("-- the mission ends in the middle of a strike");
     Throw(STRIKE_NAPALM, 100.0f, 90.0f, 10.0f);
     Run(10.0f);
     before = shots;
-    HfStateEvent over = {{sizeof over, HF_ON_MISSION_END, 0}};
     listeners[HF_ON_MISSION_END](MOD, &over.info, NULL);
     CHECK(playing == 0 && units == destroyed);
     memset(ending, 0, sizeof ending);
