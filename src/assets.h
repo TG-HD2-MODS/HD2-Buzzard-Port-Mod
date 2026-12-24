@@ -19,7 +19,7 @@
 #define ICON_STRAFE "tg/buzzard_port/icons/strafing_run"
 #define ICON_SMOKE "tg/buzzard_port/icons/smoke"
 #define ICON_GAS "tg/buzzard_port/icons/gas"
-#define ICON_500KG "tg/buzzard_port/icons/bombing_run_500kg"
+#define ICON_500KG ICON_BOMBS /* the live game has the same drawing for both */
 #define ICON_REARM "tg/buzzard_port/icons/rearm"
 
 /* joints of the aircraft (the 32-bit ids of their names) */

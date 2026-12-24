@@ -1,11 +1,11 @@
-# Buzzard, Official Port (Build 5)
+# Buzzard, Official Port (Build 6)
 
-Build 5. Testing: the pursuit missiles as in the live game, first hits at the beacon, and the live damage numbers.
+Build 6. Testing: the new Smoke Barrage, Gas Barrage and 500kg Bombing Run.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
-Bombing Run, Pursuit Missile Strike, Heavy Strafing Run and Rearm. The aircraft,
+Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
 its guns, its engine glow, its sounds and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, so none of
 them are in this repository. It is a separate mod from Buzzard Bomber, and both can be installed at once.
 
@@ -25,9 +25,14 @@ them are in this repository. It is a separate mod from Buzzard Bomber, and both 
 | 200kg Bombing Run* | up left right right down down | 11 s | 2 | 45 s |
 | Pursuit Missile Strike* | up left left down up right | 10 s | 2 | 45 s |
 | Heavy Strafing Run* | up left right left up down | 9 s | 3 | 45 s |
+| Smoke Barrage** | up left right up down down | 11 s | 3 | 45 s |
+| Gas Barrage** | up left right down left up | 11 s | 2 | 45 s |
+| 500kg Bombing Run** | up left right down down down | 11 s | 1 | 45 s |
 | Buzzard Rearm | up left down right up up | at once | unlimited | 300 s |
 
 \* These three are in the live game's files but not yet in play, so their codes and call-in times are not known. Those here are this mod's own.
+
+\*\* The live game's files hold unfinished versions of these three, with no name, text or, for smoke and gas, icon. Their uses and number of bombs are from the community's list; names, texts, codes and call-in times are this mod's own.
 
 Some missions make call-in times longer or shorter. Every strike follows the countdown the mission really has.
 
@@ -39,6 +44,9 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **200kg Bombing Run:** 25 bombs in three columns 16 m apart, from the beacon to 63 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
 - **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they come down around the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
 - **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 60 m past it. Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
+- **Smoke Barrage:** 12 smoke bombs in three columns 14 m apart, from the beacon to 36 m past it. Each leaves the Eagle Smoke Strike's cloud.
+- **Gas Barrage:** 12 gas bombs over the same ground. Each leaves the Eagle Gas Airstrike's cloud.
+- **500kg Bombing Run:** 6 bombs in three columns 18 m apart, from the beacon to 48 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
 
 ## What is the live game's and what is not
@@ -49,6 +57,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **The other three, from the live game's files:** names, descriptions, icons, the missile's model, their fly-by, incoming, gun and blast sounds, and the strafing rounds' blast. The older build already has the 200kg bomb's blast (it is the Eagle Airstrike's) and the missile's (the W.A.S.P. launcher's). When the launch, the guns and the bombs come is taken from their sounds.
 - **The Pursuit Missile Strike's look, from a recording of the live game:** the line of bursts, the time between them, and about 4 missiles from each. How far the line runs and how high it bursts are estimates. The burst itself has two looks, which take turns from one call to the next until one is picked: an effect from the live strike's package, and the Orbital Airburst Strike's, which has darker smoke.
 - **The other three, filled in by this mod:** their codes and call-in times, the bombing run's and the strafing run's pattern, the strafing dive, and how the missiles steer. The missile's model is 12 cm long, so it is drawn 8 times its size.
+- **Smoke, gas and 500kg, from the live game's files:** the bombs' model and the blasts' effects, which are the Eagles' and in the older build too, and the 500kg's icon, which is the 200kg's. Their damage, clouds and blast sounds are the Eagles' as they are, and their pattern is this mod's. The smoke and gas icons are drawn for this mod, after the others.
 - **Bombs:** the model is the one the live strikes use. It is drawn at 1.5 times its size, which is how it looks in the recording.
 - **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build takes its place, with the Buzzard's own textures and the same values in all 35 settings they share. The live one has 10 more.
 - **Explosions:** the napalm and the mini-nuke play the effects the live strikes' packages hold, which the older build has too.

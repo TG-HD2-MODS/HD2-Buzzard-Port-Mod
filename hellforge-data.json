@@ -36,6 +36,8 @@
         {"icon": "icons/bombing_run_200kg.png", "name": "tg/buzzard_port/icons/bombing_run_200kg"},
         {"icon": "icons/pursuit_missiles.png", "name": "tg/buzzard_port/icons/pursuit_missiles"},
         {"icon": "icons/strafing_run.png", "name": "tg/buzzard_port/icons/strafing_run"},
+        {"icon": "icons/smoke.png", "name": "tg/buzzard_port/icons/smoke"},
+        {"icon": "icons/gas.png", "name": "tg/buzzard_port/icons/gas"},
         {"icon": "icons/rearm.png", "name": "tg/buzzard_port/icons/rearm"}
     ] }
   ]

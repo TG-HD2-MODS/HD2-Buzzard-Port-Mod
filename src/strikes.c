@@ -181,7 +181,7 @@ static BlastSpec g_blasts[B_COUNT] = {
                    .sound = SOUND_MISSILE_BLAST, .looks = 0x74CEB90B77ECB16Cull},
     [B_ROUND] = {.name = "tg/buzzard_port/round_blast", .base = HF_EXPLOSION_EXO49_EMANCIPATOR_EXOSUIT_ATTACH_TURRET_L_IMPACT, .damage = D_ROUND_BLAST,
                  .inner = 2.0f, .outer = 4.0f, .shockwave = 5.5f, .sound = SOUND_ROUND_BLAST, .effect = ROUND_BLAST},
-    /* the Eagles' own, clouds and all */
+    /* the live packages hold the effects of the Eagles' own blasts, clouds and all */
     [B_SMOKE] = {.name = "tg/buzzard_port/smoke_blast", .base = HF_EXPLOSION_EAGLE_SMOKE_STRIKE_PAYLOAD_IMPACT, .damage = AS_COPIED},
     [B_GAS] = {.name = "tg/buzzard_port/gas_blast", .base = HF_EXPLOSION_EAGLE_GAS_AIRSTRIKE_PAYLOAD_IMPACT, .damage = AS_COPIED},
     [B_BIG_IMPACT] = {.name = "tg/buzzard_port/500kg_impact", .base = HF_EXPLOSION_EAGLE_500KG_BOMB_PAYLOAD_IMPACT, .damage = AS_COPIED},
