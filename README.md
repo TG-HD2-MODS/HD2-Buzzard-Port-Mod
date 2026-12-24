@@ -1,13 +1,13 @@
-# Buzzard Port (Pre-Release Build 11)
+# Buzzard Port (Pre-Release Build 12)
 
-Pre-Release Build 11. Testing: the bombs land further apart, and pursuit missiles with no target fly on.
+Pre-Release Build 12. Testing: the Buzzard's pilot speaks on the radio.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
-its guns, its engine glow, its sounds and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, so none of
-them are in this repository. It is a separate mod from Buzzard Bomber, and both can be installed at once.
+its guns, its engine glow, its sounds and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, and its
+pilot's voice as the game starts, so none of them are in this repository. It is a separate mod from Buzzard Bomber, and both can be installed at once.
 
 ## Install
 
@@ -53,6 +53,23 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **500kg Bombing Run:** 6 bombs in three columns 27 m apart, from the beacon to 71 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
 
+## The pilot
+
+The live game's Buzzard pilot talks to you over the radio, in his own voice:
+
+| When | What he does |
+|---|---|
+| A few seconds after you land, if you brought a Buzzard strike | reports in |
+| You call a strike: the first of a mission, then about one in three | answers |
+| A second before the first bomb, missile or round leaves | says something about it. Some lines are only for Terminids, Automatons or the Illuminate |
+| After a hit that killed (three enemies, or one for the Mini-Nuke and the 500kg), about every other time | is pleased with it |
+| The Buzzard leaves to rearm, and is back | tells you so |
+
+- He says each line once before he repeats any. In co-op everyone hears him answer and drop; the rest is for each player's own Buzzard.
+- He goes out on the Eagle pilot's radio channel, so the game's voice volume counts for him too.
+- He speaks English, whatever the game's language. There are no subtitles.
+- If HELLDIVERS 2 is not found in Steam he stays silent and the strikes work as ever. The mod's log says which line was said and what its words are.
+
 ## Change them in the HellForge editor
 
 Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Besides HellForge's own fields its page has this mod's. Change them and press F9 or APPLY MOD GROUP.
@@ -80,7 +97,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 - **Aircraft's paint:** the live game's material does not load in the older build. A material of the older build takes its place, with the Buzzard's own textures and the same values in all 35 settings they share. The live one has 10 more.
 - **Explosions:** the napalm and the mini-nuke play the effects the live strikes' packages hold, which the older build has too.
 - **Sounds:** the live fly-by, the napalm coming in and going off, and the mini-nuke's fall and landing. The mini-nuke's explosion sounds like the older build's Portable Hellbomb.
-- **Pilot voice lines** are not in: HellForge cannot read the file they are in.
+- **The pilot's lines** are the live game's: 129 of his 151. Which line is for which moment is read from its words, as the live game's own list is encrypted. The other 22 are about being shot at or coming back repaired, and nothing shoots this Buzzard down. They go out on the Eagle pilot's radio channel, since the older build does not have the Buzzard's.
 
 ## Known limits
 
@@ -90,10 +107,10 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 ## To-do list
 
-- [ ] Buzzard voicelines
+- [ ] Buzzard voicelines (build 12 adds them; to be checked in the game)
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
-strike, the rearm, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tools/make_doors.py` writes the bay doors' animation.
+strike, the pilot's lines from a voice archive of its own making, the rearm, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.

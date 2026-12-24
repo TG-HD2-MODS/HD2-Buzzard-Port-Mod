@@ -118,6 +118,15 @@ static const Strike* StrikeOf(uint32_t type)
     return NULL;
 }
 
+int RearmStrikes(HfMod* mod)
+{
+    uint8_t* record = LocalRecord(mod);
+    int n = 0;
+    if (record == NULL || *SlotCount(record) > SLOTS_MAX) return 0;
+    for (uint32_t i = 0; i < *SlotCount(record); i++) n += StrikeOf(Slots(record)[i].type) != NULL;
+    return n;
+}
+
 /* The game adds a cooldown to the time the call arrives, so the slot holds that time, with whatever a mission does to it. */
 float SlotArrival(HfMod* mod, uint32_t type)
 {
@@ -145,6 +154,7 @@ static void Begin(HfMod* mod, uint8_t* record, uint64_t now, const char* why)
     g_end = now + (uint64_t)(REARM_SECONDS * 1e6f);
     g_empty = 0.0f;
     Hold(Slots(record), *SlotCount(record));
+    VoiceRearm(0);
     HF_API(mod)->log(mod, "Buzzard Rearm: begins, %.0f s (%s)", (double)REARM_SECONDS, why);
 }
 
@@ -184,6 +194,7 @@ void RearmTick(HfMod* mod, float dt)
         }
         g_end = 0;
         lacking = empty = 0;
+        VoiceRearm(1);
         HF_API(mod)->log(mod, "Buzzard Rearm: done, %u strike(s) ready", strikes);
     }
     /* the Rearm's own slot: a copy of a strike's, there only while there is something to rearm */

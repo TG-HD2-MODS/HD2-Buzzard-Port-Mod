@@ -86,6 +86,7 @@ static void Begin(HfMod* mod, const Call* call)
         }
     if (call->strike == STRIKE_MISSILES) MissilesStart(call);
     BomberStart(mod, call);
+    VoiceStart(call);
     if (IsHost(mod)) StrikesStart(mod, call);
 }
 
@@ -234,6 +235,12 @@ static void OnExplosion(HfMod* mod, const HfExplosionEvent* e, void* user)
     StrikesExplosion(mod, e);
 }
 
+static void OnLanded(HfMod* mod, const HfPlayerEvent* e, void* user)
+{
+    (void)mod; (void)user;
+    if (e->local) VoiceLanded();
+}
+
 static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
 {
     (void)e; (void)user;
@@ -241,6 +248,7 @@ static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
     MissilesClear(mod);
     BomberClear(mod);
     RearmClear();
+    VoiceClear();
     g_body = g_dropped = 0;
     g_use_count = 0;
     memset(g_begun, 0, sizeof g_begun);
@@ -267,6 +275,7 @@ static void Tick(HfMod* mod, float dt, void* user)
     MissilesTick(mod, dt);
     BomberTick(mod, dt);
     RearmTick(mod, dt);
+    VoiceTick(mod, dt);
 }
 
 HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
@@ -278,12 +287,14 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     if (StrikesAdd(hf, mod, heading) == 0) return 1;
     RearmAdd(hf, mod, heading);
     SettingsAdd(hf, mod);
+    VoiceRead(hf, mod);
     g_mod = mod;
     if (hf_hook_UseListStratagem(mod, OnUse, &g_use_list, 0) != 0) hf->log(mod, "the start of a call is not seen (%s): strikes come late", hf->last_log(mod));
     hf_on_projectiles_ready(mod, OnRows, NULL);
     hf_on_stratagem(mod, OnStratagem, NULL, 0);
     hf_on_explosion(mod, OnExplosion, NULL, 0);
     hf_on_weapon(mod, OnWeapon, NULL, 0);
+    hf_on_player_spawn(mod, OnLanded, NULL, 0);
     hf_on_mission_end(mod, OnMissionEnd, NULL, 0);
     hf_subscribe_(mod, HF_ON_MESSAGE, HF_LISTENER_(OnMessage), NULL, 0);
     hf_on_game_thread(mod, Tick, NULL);

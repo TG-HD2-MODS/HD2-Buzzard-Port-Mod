@@ -5,6 +5,7 @@
  *   bomber.c   the aircraft, and the bombs and missiles as they are seen
  *   missiles.c the pursuit missiles' steering
  *   rearm.c    Buzzard Rearm
+ *   voice.c    the pilot on the radio: his lines, read from the live game (voicebank.c), and when he says them
  *   settings.c what a player can change in the HellForge editor, where it is kept, and whose counts in co-op */
 #pragma once
 #include <math.h>
@@ -14,7 +15,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 11
+#define PORT_BUILD 12
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -132,6 +133,17 @@ int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */
 float SlotArrival(HfMod* mod, uint32_t type); /* seconds until the call last made of a stratagem arrives, as its slot says. Under 0: not known */
 void RearmClear(void);
 void RearmLanded(void); /* the mission has begun for this player */
+
+int RearmStrikes(HfMod* mod); /* how many Buzzard strikes this player has with them */
+
+/* voice.c */
+void VoiceRead(const HfApi* hf, HfMod* mod);
+void VoiceTick(HfMod* mod, float dt);
+void VoiceStart(const Call* call);
+void VoiceRearm(int back); /* 0: the aircraft leaves to rearm, 1: it is back */
+void VoiceLanded(void);
+void VoiceClear(void);
+int VoiceLibrary(const char* line, char* out, size_t size);
 
 /* settings.c */
 void SettingsAdd(const HfApi* hf, HfMod* mod);

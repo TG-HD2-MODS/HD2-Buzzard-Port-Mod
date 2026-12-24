@@ -184,9 +184,23 @@ static const float* WorldPose(uint32_t h, int32_t n)
     w[12] += n == 3 ? 0.685f : -0.685f;
     return w;
 }
+/* the pilot: what he said and when */
+static Object radio;
+static struct { uint32_t event; float at; } said[256];
+static int n_said, voice_loads, voice_missing;
+static const uint8_t* voice_bank;
+static uint32_t voice_size;
+static uint32_t GameState(HfMod* m) { (void)m; return HF_STATE_MISSION; }
 static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
 {
     (void)w; (void)f;
+    if (o == &radio)
+    {
+        CHECK(voice_loads == 1);
+        said[n_said % 256].event = event;
+        said[n_said++ % 256].at = now_s;
+        return 1;
+    }
     CHECK(o != NULL && ((Object*)o)->alive && ((Object*)o)->pose[12] > 0.9f);
     if (event == SOUND_NUKE_FALLING) falls++;
     else if (event == SOUND_NAPALM_INCOMING) incoming++;
@@ -201,7 +215,7 @@ static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
     return (uint64_t)++posts;
 }
 static uint32_t Source(void* w, uint64_t u, uint32_t n) { (void)w; (void)n; return ((Object*)(uintptr_t)u)->head[2]; }
-static void* SourceObject(void* w, uint32_t s) { (void)w; return Of(s); }
+static void* SourceObject(void* w, uint32_t s) { (void)w; return s == 0x0DEFu ? (void*)&radio : Of(s); }
 static void Pose(uint32_t h, int32_t n, const float* p) { (void)n; CHECK(Of(h) != NULL); memcpy(Of(h)->pose, p, 64); }
 static void Update(void* w, void* u) { (void)w; (void)u; }
 static void Destroy(void* w, const uint32_t* u, uint32_t n) { (void)w; for (uint32_t i = 0; i < n; i++) { CHECK(Of(u[i]) != NULL); Of(u[i])->alive = 0; destroyed++; } }
@@ -362,6 +376,135 @@ static void Throw(uint32_t strike, float x, float y, float z)
     }
 }
 
+/* ---- the live game's voice archive, as this test makes it ---- */
+static uint8_t arc[1 << 16], str[1 << 18];
+static uint32_t arc_size, str_size;
+static void W32(uint8_t* p, uint32_t v) { memcpy(p, &v, 4); }
+static void W64(uint8_t* p, uint64_t v) { memcpy(p, &v, 8); }
+static uint32_t R32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
+#define VOICES 3
+static const uint32_t clip_ids[VOICES] = {900u, 70u, 500u}; /* not in order */
+static const uint32_t clip_sizes[VOICES] = {30001u, 517u, 70000u};
+static uint8_t ClipByte(int c, uint32_t i) { return i < 4 ? (uint8_t)"RIFF"[i] : c == 1 ? (uint8_t)(i % 7) : (uint8_t)(i * 31u + (i >> 8) * 17u + (uint32_t)c); }
+
+/* LZ4: one literal run, then a match that repeats its last `back` bytes, then the last literals */
+static uint32_t Pack(const uint8_t* in, uint32_t n, uint8_t* out)
+{
+    uint32_t o = 0, back = 7, lead = 0, same;
+    for (uint32_t i = back; i + 20 < n; i++) if (memcmp(in + i, in + i - back, 12) == 0) { lead = i; break; }
+    if (lead == 0) lead = n;
+    for (same = 0; lead < n && lead + same + 5 < n && in[lead + same] == in[lead + same - back];) same++;
+    uint32_t match = lead < n ? same - 4 : 0;
+    out[o++] = (uint8_t)((lead < 15 ? lead : 15) << 4 | (lead < n ? (match < 15 ? match : 15) : 0));
+    if (lead >= 15) { uint32_t r = lead - 15; for (; r >= 255; r -= 255) out[o++] = 255; out[o++] = (uint8_t)r; }
+    memcpy(out + o, in, lead); o += lead;
+    if (lead == n) return o;
+    out[o++] = (uint8_t)back; out[o++] = 0;
+    if (match >= 15) { uint32_t r = match - 15; for (; r >= 255; r -= 255) out[o++] = 255; out[o++] = (uint8_t)r; }
+    uint32_t rest = n - lead - same;
+    if (rest >= 15) { out[o++] = 0xF0; uint32_t r = rest - 15; for (; r >= 255; r -= 255) out[o++] = 255; out[o++] = (uint8_t)r; } else out[o++] = (uint8_t)(rest << 4);
+    memcpy(out + o, in + lead + same, rest);
+    return o + rest;
+}
+static FILE* Contain(const uint8_t* data, uint32_t size, uint32_t each)
+{
+    static uint8_t packed[1 << 17];
+    FILE* f = tmpfile();
+    uint32_t count = (size + each - 1) / each, at = 32 + 32 * count;
+    uint8_t head[32] = "DSAR", row[32];
+    W32(head + 8, count); W32(head + 12, at); W64(head + 16, size);
+    fwrite(head, 1, 32, f);
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uint32_t whole = i + 1 < count ? each : size - i * each, n = whole;
+        const uint8_t* from = data + i * each;
+        memset(row, 0, sizeof row);
+        if (i % 2 == 1 && whole > 40) { n = Pack(from, whole, packed); from = packed; row[24] = 3; }
+        W64(row, i * each); W64(row + 8, at); W32(row + 16, whole); W32(row + 20, n);
+        fseek(f, 32 + 32 * (long)i, SEEK_SET); fwrite(row, 1, 32, f);
+        fseek(f, (long)at, SEEK_SET); fwrite(from, 1, n, f);
+        at += n;
+    }
+    return f;
+}
+static uint8_t* Entry(int i, const char* name, const char* type, uint32_t main_at, uint32_t main_size, uint32_t stream_at, uint32_t stream_size)
+{
+    uint8_t* e = arc + 72 + 32 * 2 + 80 * i;
+    W64(e, Hash(name)); W64(e + 8, Hash(type)); W64(e + 16, main_at); W64(e + 24, stream_at); W32(e + 56, main_size); W32(e + 60, stream_size);
+    return e;
+}
+int TestVoice(FILE** a, FILE** b);
+int TestVoice(FILE** a, FILE** b)
+{
+    if (voice_missing) return 0;
+    char name[64];
+    W32(arc, 0xF0000011u); W32(arc + 4, 2); W32(arc + 8, VOICES + 1);
+    uint8_t* bank = arc + 1024, * p = bank + 16;
+    memcpy(p, "BKHD", 4); W32(p + 4, 40); for (int i = 0; i < 40; i++) p[8 + i] = (uint8_t)(0xA0 + i);
+    p += 48;
+    uint8_t* hirc = p;
+    memcpy(p, "HIRC", 4); W32(p + 8, VOICES + 2);
+    p += 12;
+    for (int i = 0; i < VOICES; i++)
+    {
+        p[0] = 2; W32(p + 1, 53); W32(p + 5, 0x100u + (uint32_t)i); W32(p + 9, 0x00040001u); p[13] = 2; W32(p + 14, clip_ids[i]); W32(p + 18, 0x77u); W32(p + 22, 1484); p[26] = 1;
+        p += 58;
+        snprintf(name, sizeof name, "content/audio/us/%u", clip_ids[i]);
+        while (str_size % 16 != 0) str_size++;
+        Entry(i, name, "wwise_stream", 0, 12, str_size, clip_sizes[i]);
+        for (uint32_t k = 0; k < clip_sizes[i]; k++) str[str_size + k] = ClipByte(i, k);
+        str_size += clip_sizes[i];
+    }
+    p[0] = 7; W32(p + 1, 48); W32(p + 5, 0x0167059Bu); W32(p + 13, 0x069E69C4u); p += 53;
+    p[0] = 7; W32(p + 1, 48); W32(p + 5, 0x33E2F756u); W32(p + 13, 0x069E69C4u); p += 53; /* not the pilot's: stays */
+    W32(hirc + 4, (uint32_t)(p - hirc) - 8);
+    Entry(VOICES, "content/audio/us/Radio_Buzzard_Pilot_VO", "wwise_bank", 1024, (uint32_t)(p - bank), 0, 0);
+    arc_size = (uint32_t)(p - arc) + 100;
+    *a = Contain(arc, arc_size, 300);
+    *b = Contain(str, str_size, 8192);
+    return 1;
+}
+uint8_t* TestAllocate(uint32_t size);
+uint8_t* TestAllocate(uint32_t size) { uint8_t* p = aligned_alloc(16, (size + 15u) & ~15u); memset(p, 0, size); return p; }
+int TestLoad(const void* b, uint32_t size, uint32_t* id);
+int TestLoad(const void* b, uint32_t size, uint32_t* id) { voice_loads++; voice_bank = b; voice_size = size; *id = 1; return 1; }
+
+static void CheckBank(void)
+{
+    const uint8_t* p = voice_bank, * end = voice_bank + voice_size, * didx = NULL, * data = NULL, * hirc = NULL;
+    CHECK(((uintptr_t)p & 15) == 0 && !memcmp(p, "BKHD", 4) && p[8] == 0xA0 && p[47] == 0xC7);
+    while (p < end)
+    {
+        if (!memcmp(p, "DIDX", 4)) didx = p;
+        if (!memcmp(p, "DATA", 4)) data = p;
+        if (!memcmp(p, "HIRC", 4)) hirc = p;
+        p += 8 + R32(p + 4);
+    }
+    CHECK(p == end && didx != NULL && data != NULL && hirc != NULL && R32(didx + 4) == 12 * VOICES && ((data + 8 - voice_bank) & 15) == 0);
+    for (int i = 0; i < VOICES; i++)
+    {
+        const uint8_t* row = didx + 8 + 12 * i, * o = hirc + 12 + 58 * i;
+        CHECK(i == 0 || R32(row) > R32(row - 12));
+        int c = 0, wrong = 0;
+        while (clip_ids[c] != R32(row)) c++;
+        CHECK(R32(row + 8) == clip_sizes[c] && R32(row + 4) % 16 == 0);
+        for (uint32_t k = 0; k < clip_sizes[c]; k++) wrong += data[8 + R32(row + 4) + k] != ClipByte(c, k);
+        CHECK(wrong == 0);
+        CHECK(o[13] == 0 && R32(o + 14) == clip_ids[i] && R32(o + 22) == clip_sizes[i] && o[26] == 1 && R32(o + 18) == 0x77);
+    }
+    CHECK(R32(hirc + 12 + 58 * VOICES + 13) == 0x6EBB0A06u && R32(hirc + 12 + 58 * VOICES + 53 + 13) == 0x069E69C4u);
+}
+static int Moment(uint32_t event) /* 0 reports in, 1 answers, 2 drops, 3 after the hit, 4 leaves, 5 is back */
+{
+    typedef enum { SAY_ARRIVE, SAY_ANSWER, SAY_DROP, SAY_HIT, SAY_LEAVE, SAY_BACK } M;
+    enum { AT_TERMINIDS = 1, AT_AUTOMATONS = 2, AT_ILLUMINATE = 4, ONLY_BOMBS = 8, NOT_GUNS = 16 };
+    typedef struct Line { uint32_t event; float seconds; M moment; int needs; const char* words; } Line;
+#include "lines.h"
+    for (size_t i = 0; i < sizeof kLines / sizeof kLines[0]; i++) if (kLines[i].event == event) return (int)kLines[i].moment;
+    CHECK(!"a line of his");
+    return -1;
+}
+
 int main(void)
 {
     static const float column[3] = {0.0f, 1.0f, -1.0f}; /* middle, right, left */
@@ -376,6 +519,8 @@ int main(void)
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
     api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
+    api.game_state = GameState;
+    *(uint32_t*)(game + 0x4148) = 0x0DEF;
     eagle_rearm.type = HF_STRATAGEM_EAGLE_REARM; eagle_rearm.delivery = 7; eagle_rearm.cooldown = 150.0f; eagle_rearm.uses = 0xFFFFFFFFu;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_REARM * 8) = &eagle_rearm;
     ((HfLocalUser*)user_object)->peer = 1234;
@@ -390,6 +535,7 @@ int main(void)
     game_object.wwise_world = game;
     pool[0x28] = 1;
 
+    voice_missing = getenv("NO_VOICE") != NULL; /* the live game's voices are not there: all else goes on */
     char settings[400];
     snprintf(settings, sizeof settings, "%s/settings.txt", getenv("LOCALAPPDATA"));
     FILE* old = fopen(settings, "w"); /* from the last game: one good line and some that are not */
@@ -423,6 +569,18 @@ int main(void)
     CHECK(SLOTS == 3);
     SLOT_USES(1)++;
 
+    CHECK(voice_loads == !voice_missing && n_said == 0);
+    if (!voice_missing) CheckBank();
+    char folder[64];
+    CHECK(VoiceLibrary("\t\t\"path\"\t\t\"D:\\\\Games\\\\Steam\"\n", folder, sizeof folder) == 1 && !strcmp(folder, "D:\\Games\\Steam"));
+    CHECK(!VoiceLibrary("\t\t\"label\"\t\t\"\"\n", folder, sizeof folder) && !VoiceLibrary("\t\"path\"\t\"cut", folder, sizeof folder) && !VoiceLibrary("\"path\" \"D:\\\\0123456789\"", folder, 8));
+    HfPlayerEvent down = {{sizeof down, HF_ON_PLAYER_SPAWN, 0}, .local = 1};
+    listeners[HF_ON_PLAYER_SPAWN](MOD, &down.info, NULL);
+    Run(5);
+    CHECK(n_said == 0);
+    Run(8);
+    CHECK(n_said == !voice_missing && (voice_missing || Moment(said[0].event) == 0));
+
     puts("-- napalm: 25 bombs in three columns, the aircraft from behind the thrower");
     float began = now_s;
     waiting = 3;
@@ -450,15 +608,21 @@ int main(void)
     CHECK(units == 35 && destroyed == 35 && posts == 32 && falls == 1 && landings == 1 && playing == 0);
     /* the aircraft, two guns, the falling bomb, the one in the ground and the one its sounds come from */
 
+    /* the first call is answered, and each has a line as its bombs leave, 1 s before the first does */
+    CHECK(voice_missing || (n_said == 4 && Moment(said[1].event) == 1 && Moment(said[2].event) == 2 && Moment(said[3].event) == 2));
+    CHECK(voice_missing || fabsf(said[3].at - began - (9.05f - 2.07f - 1.0f)) < 0.1f);
+
     puts("-- the last strike used: it rearms by itself");
     while (SLOT_USES(1) > 0) { Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f); Run(16); }
     while (SLOT_USES(2) > 0) { Throw(STRIKE_NAPALM, 100.0f, 90.0f, 10.0f); Run(21); }
     Run(3);
     uint64_t end = SLOT_END(1);
     CHECK(end > game_clock.now + 200000000ull && SLOT_END(2) == end && SLOT_END(3) == end && SLOT_END(0) == 0);
+    CHECK(voice_missing || (Moment(said[n_said - 1].event) == 4 && Moment(said[n_said - 2].event) == 2)); /* he drops, then leaves */
     if (end < game_clock.now) return 1;
     Run((float)(end - game_clock.now) / 1e6f + 1.0f);
     CHECK(SLOTS == 3 && SLOT_USES(1) == g_strikes[0].uses && SLOT_USES(2) == g_strikes[1].uses && SLOT_END(1) == 0);
+    CHECK(voice_missing || Moment(said[n_said - 1].event) == 5);
 
     puts("-- called early");
     int before = blasts;
@@ -600,6 +764,24 @@ int main(void)
     }
     printf("  they land from %.0f m to %.0f m past the beacon, each strays %.0f m or more from a straight line\n", (double)first, (double)last, (double)least);
     CHECK(least > 6.0f);
+
+    puts("-- enemies that are gone after a hit: he has something to say about it, every other time or so");
+    int hits_said = 0, lines_before = n_said;
+    for (int i = 0; i < 12; i++)
+    {
+        enemies = 3;
+        Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
+        Run(8.8f);
+        enemies = 0;
+        Run(14);
+    }
+    for (int i = lines_before; i < n_said; i++)
+    {
+        int m = Moment(said[i % 256].event);
+        CHECK(m >= 1 && m <= 5);
+        hits_said += m == 3;
+    }
+    CHECK(voice_missing || (hits_said >= 2 && hits_said <= 10 && n_said - lines_before >= 14));
 
     puts("-- strafing run: the rounds leave the guns, sweep over the beacon, and the nose points at them");
     before = shots;
