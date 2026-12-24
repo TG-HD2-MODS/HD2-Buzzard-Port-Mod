@@ -1,6 +1,6 @@
 # Buzzard, Official Port (Build 6)
 
-Build 6. Testing: the new Smoke Barrage, Gas Barrage and 500kg Bombing Run.
+Build 6. Testing: smoke, gas and 500kg all worked in the game, also with a longer countdown.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 17 or newer; game build 25480438).
 
