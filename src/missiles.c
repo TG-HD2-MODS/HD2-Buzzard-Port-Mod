@@ -1,7 +1,7 @@
 /* The pursuit missiles' steering. Each is one of the game's own projectiles, turned a little every tick by writing its velocity
  * in the game's projectile pool (Buzzard Bomber's method, for game build 25480438 only), with the missile's model drawn on it.
- * A missile first flies as it was launched, then turns to the enemy that the fewest others are after, or to its own place on the
- * ground when there is none. Enemies are looked for near the beacon and along the line the cases burst in. */
+ * A missile first flies as it was launched, then turns to the enemy that the fewest others are after. When there is none it pulls
+ * up, winds its way forward, and dives on its own place on the ground. Enemies are looked for near the beacon and along the line the cases burst in. */
 #include "port.h"
 #include "targets.h"
 
@@ -14,6 +14,11 @@
 #define LOB_FROM 40.0f       /* metres along the ground from which on it keeps height, to come down on its target from above, */
 #define LOB_RISE 0.45f       /* this much for each further metre */
 #define LOB_MOST 55.0f
+#define GLIDE_RISE 1.3f      /* the same for one with no enemy, which keeps its height for longer */
+#define GLIDE_FROM 25.0f
+#define WIND 1.0f            /* how far to the side it winds, as a part of how far it goes forward */
+#define WIND_EVERY 1.0f      /* seconds a turn of it takes */
+#define WIND_UNTIL 30.0f     /* metres from its place that it goes straight at it */
 #define LOOK_EVERY 0.15f
 #define LIFE 10.0f
 #define MAX_SHOTS 128        /* two strikes of 48 */
@@ -190,6 +195,18 @@ static void TakeNew(HfMod* mod, uint32_t type)
     g_counter = counter;
 }
 
+/* The flourish of a missile with no enemy: the way it is to go turns round and round the way to its place, half of them each way,
+ * and less and less as it gets there. */
+static void Wind(const Shot* s, float to[3])
+{
+    float far = Length(to), flat = hypotf(to[0], to[1]);
+    float part = (far - WIND_UNTIL) / WIND_UNTIL, turn = (s->age - VEER) * 6.2831853f / WIND_EVERY;
+    if (part <= 0.0f || flat < 1.0f) return;
+    float wide = WIND * far * (part < 1.0f ? part : 1.0f), side = wide * sinf(turn) * (s->slot % 2 == 0 ? 1.0f : -1.0f), up = wide * cosf(turn);
+    const float right[3] = {to[1] / flat, -to[0] / flat, 0.0f}, over[3] = {-to[0] * to[2] / (flat * far), -to[1] * to[2] / (flat * far), flat / far};
+    for (int k = 0; k < 3; k++) to[k] += side * right[k] + up * over[k];
+}
+
 /* 0: it has hit something. */
 static int Steer(HfMod* mod, Shot* s, uint32_t type, float dt)
 {
@@ -216,8 +233,9 @@ static int Steer(HfMod* mod, Shot* s, uint32_t type, float dt)
     else return 1;
     float to[3] = {aim[0] - f[0], aim[1] - f[1], aim[2] - f[2]};
     if (target == NULL && to[2] > 0.0f) return 1; /* past its place on the ground */
-    float lob = (hypotf(to[0], to[1]) - LOB_FROM) * LOB_RISE;
+    float lob = target != NULL ? (hypotf(to[0], to[1]) - LOB_FROM) * LOB_RISE : (hypotf(to[0], to[1]) - GLIDE_FROM) * GLIDE_RISE;
     to[2] += lob < 0.0f ? 0.0f : lob > LOB_MOST ? LOB_MOST : lob;
+    if (target == NULL) Wind(s, to);
     Turn(f + 3, to, TURN * (dt > 0.0f && dt < 0.25f ? dt : 1.0f / 60.0f));
     memcpy((void*)(flight + 0x0C), f + 3, 3 * sizeof(float)); /* the bytes just read, so they can be written */
     return 1;

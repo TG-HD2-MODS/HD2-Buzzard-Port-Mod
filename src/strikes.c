@@ -49,8 +49,9 @@
 #define CASE_FALLS 1.35f    /* seconds a case falls for */
 #define CASE_OPEN 100.0f    /* metres above the beacon it bursts at */
 #define CASE_LEAN 0.5f      /* radians off straight down its missiles leave at */
-#define SPREAD_GROUND 40.0f /* metres the furthest missile that finds no enemy comes down from the middle of them all, */
-#define SPREAD_AHEAD 12.0f  /* which is this far past the beacon, so that the first come down ahead of it */
+/* A missile that finds no enemy flies on, away from the thrower: metres past its case's burst, and out to the side it left on, that it lands. */
+#define GLIDE_AHEAD 60.0f
+#define GLIDE_ASIDE 14.0f
 
 /* The strafing run's burst. */
 #define STRAFE_EVERY 0.02f /* seconds between two rounds: two guns, each 1,500 a minute */
@@ -668,7 +669,7 @@ static int DropBomb(HfMod* mod, const Sortie* s)
 }
 
 /* A falling case bursts: its missiles go down and out to all sides, and missiles.c steers them. Each has a place on the ground
- * around the beacon, for when it finds no enemy. 0: not yet, or tried again. */
+ * further along the line, for when it finds no enemy. 0: not yet, or tried again. */
 static int LetOut(HfMod* mod, const Sortie* s)
 {
     const HfApi* hf = HF_API(mod);
@@ -681,9 +682,7 @@ static int LetOut(HfMod* mod, const Sortie* s)
     float turn = 6.2831853f * (float)which / (float)st->split + 1.6f * Scatter(s->call.seed, (uint32_t)from_case + 300u);
     const float dir[3] = {sinf(off) * cosf(turn), sinf(off) * sinf(turn), -cosf(off)};
     const float from[3] = {f.to[0] + dir[0], f.to[1] + dir[1], f.to[2] + dir[2]};
-    float out = SPREAD_GROUND * sqrtf(((float)s->next + 0.5f) / (float)(st->bombs * st->split)), around = 2.3999632f * (float)s->next;
-    float ahead = SPREAD_AHEAD + out * cosf(around), aside = out * sinf(around);
-    const float ground[3] = {s->call.beacon[0] + ahead * s->call.hx + aside * s->call.hy, s->call.beacon[1] + ahead * s->call.hy - aside * s->call.hx, s->call.beacon[2]};
+    const float ground[3] = {f.to[0] + GLIDE_AHEAD * s->call.hx + GLIDE_ASIDE * cosf(turn), f.to[1] + GLIDE_AHEAD * s->call.hy + GLIDE_ASIDE * sinf(turn), s->call.beacon[2]};
     int r = hf->spawn_projectile(mod, st->bomb, from, dir);
     if (r == HF_ACT_WAITING) return 0;
     if (r != 0) MissileLaunched(ground);

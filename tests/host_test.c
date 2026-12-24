@@ -568,7 +568,7 @@ int main(void)
     for (int k = 0; k < 4; k++) CHECK(share[k] >= 9);
     CHECK(lowest > 25.0f);
 
-    puts("-- pursuit missiles with nobody there: they come down around the beacon, the first ahead of it");
+    puts("-- pursuit missiles with nobody there: they fly on and come down in a line past the beacon, winding their way");
     int smokes_before = smokes;
     n_hits = enemies = 0;
     lowest = 1e9f;
@@ -577,7 +577,29 @@ int main(void)
     printf("  the first at %.0f m ahead, from %.2f s to %.2f s; lowest far from its end: %.0f m\n", (double)(hits[0][1] - 90.0f), (double)(hit_time[0] - opened[0]),
            (double)(hit_time[47] - opened[0]), (double)(lowest - 10.0f));
     CHECK(n_hits == 48 && lowest > 25.0f && smokes == smokes_before + 12); /* every call has the same look */
-    for (int i = 0; i < n_hits; i++) CHECK(hypotf(hits[i][0] - 100.0f, hits[i][1] - 102.0f) < 45.0f && (i > 3 || hits[i][1] > 90.0f));
+    for (int i = 0; i < n_hits; i++) CHECK(fabsf(hits[i][0] - 100.0f) < 20.0f && hits[i][1] > 90.0f + 40.0f && hits[i][1] < 90.0f + 270.0f + 80.0f);
+    float least = 1e9f, first = 1e9f, last = 0.0f;
+    for (int i = 0; i < 48; i++) /* none goes straight: how far each strays from the line between its start and its end */
+    {
+        const uint32_t slot = (POOL_COUNT - 48 + (uint32_t)i) & 0x7FF;
+        const int n = tracked[slot];
+        const float* a = track[slot][0], * b = track[slot][n - 1];
+        float strays = 0.0f;
+        for (int k = 0; k < n; k++)
+        {
+            const float part = ((track[slot][k][0] - a[0]) * (b[0] - a[0]) + (track[slot][k][1] - a[1]) * (b[1] - a[1]) + (track[slot][k][2] - a[2]) * (b[2] - a[2]))
+                               / ((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
+            float off = 0.0f;
+            for (int m = 0; m < 3; m++) { const float d = track[slot][k][m] - a[m] - part * (b[m] - a[m]); off += d * d; }
+            strays = fmaxf(strays, sqrtf(off));
+        }
+        least = fminf(least, strays);
+        const float on = b[1] - 93.0f - 24.2f * (float)(i / 4); /* past its own burst */
+        CHECK(on > 40.0f && on < 80.0f);
+        first = fminf(first, b[1] - 90.0f); last = fmaxf(last, b[1] - 90.0f);
+    }
+    printf("  they land from %.0f m to %.0f m past the beacon, each strays %.0f m or more from a straight line\n", (double)first, (double)last, (double)least);
+    CHECK(least > 6.0f);
 
     puts("-- strafing run: the rounds leave the guns, sweep over the beacon, and the nose points at them");
     before = shots;

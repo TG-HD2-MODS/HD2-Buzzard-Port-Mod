@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 10)
+# Buzzard Port (Pre-Release Build 11)
 
-Pre-Release Build 10. Testing: the bombs land further apart.
+Pre-Release Build 11. Testing: the bombs land further apart, and pursuit missiles with no target fly on.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -42,7 +42,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **Mini-Nuke Strike:** one bomb. It hits for 2,000, sticks in the ground, and goes off 0.7 seconds later, as the countdown ends, for 10,000 damage out to 17 m, falling away to 25 m, with a shockwave to 45 m.
 - **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 61 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
 - **200kg Bombing Run:** 25 bombs in three columns 24 m apart, from the beacon to 93 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
-- **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they come down around the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
+- **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they fly on: each fans out, winds its way forward and dives, so that they land in a line from about 50 m to 340 m past the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
 - **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 80 m past it (both can be changed, see below). Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
 - **Smoke Barrage:** 12 smoke bombs in three columns 21 m apart, from the beacon to 53 m past it. Each leaves the Eagle Smoke Strike's cloud.
 - **Gas Barrage:** 12 gas bombs over the same ground. Each leaves the Eagle Gas Airstrike's cloud.
@@ -87,7 +87,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## To-do list
 
 - [ ] Buzzard voicelines
-- [ ] Change landing behavior of untargeted pursuit missiles (now: with no enemy to go for, they turn back to the beacon and come down spread over a circle about 80 m wide, centred 12 m past it)
+- [ ] Change landing behavior of untargeted pursuit missiles (build 11: with no enemy to go for, they fly on and land in a line past the beacon; to be checked in the game)
 - [ ] Adjust bomb spacing (build 10 spreads the bombs of the napalm, 200kg, smoke, gas and 500kg strikes further apart; to be checked in the game)
 
 ## Building and tests
