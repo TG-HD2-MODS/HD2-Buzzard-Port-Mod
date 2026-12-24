@@ -21,7 +21,7 @@ them are in this repository. It is a separate mod from Buzzard Bomber, and both 
 | | Code | Call-in | Uses | Cooldown |
 |---|---|---|---|---|
 | Mini-Nuke Strike | up left down down up up | 10 s | 1 | 45 s |
-| Napalm Barrage | up left left right down down | 11 s | 2 | 45 s |
+| Napalm Barrage† | up left left right down down | 11 s | 2 | 45 s |
 | 200kg Bombing Run* | up left right right down down | 11 s | 2 | 45 s |
 | Pursuit Missile Strike* | up left left down up right | 10 s | 2 | 45 s |
 | Heavy Strafing Run* | up left right left up down | 9 s | 3 | 45 s |
@@ -30,7 +30,11 @@ them are in this repository. It is a separate mod from Buzzard Bomber, and both 
 | 500kg Bombing Run** | up left right down down down | 11 s | 1 | 45 s |
 | Buzzard Rearm | up left down right up up | at once | unlimited | 300 s |
 
-\* These three are in the live game's files but not yet in play, so their codes and call-in times are not known. Those here are this mod's own.
+Only the Mini-Nuke Strike can be played in the live game so far.
+
+† The live game does not offer this one yet. Its code, times and numbers are the published ones.
+
+\* These three are in the live game's files but not yet in play either, so their codes and call-in times are not known. Those here are this mod's own.
 
 \*\* The live game's files hold unfinished versions of these three, with no name, text or, for smoke and gas, icon. Their uses and number of bombs are from the community's list; names, texts, codes and call-in times are this mod's own.
 
