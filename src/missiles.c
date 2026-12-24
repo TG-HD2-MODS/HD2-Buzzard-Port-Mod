@@ -5,7 +5,7 @@
 #include "port.h"
 #include "targets.h"
 
-#define TURN 4.19f           /* radians a second: 240 degrees */
+#define TURN 3.142f          /* radians a second: 180 degrees. Much more looks like snapping */
 #define CONE 0.0f            /* cosine of the half-angle ahead of a missile that it looks in */
 #define VEER 0.25f           /* seconds it flies as launched */
 #define AIM_HEIGHT 1.0f

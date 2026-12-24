@@ -38,7 +38,7 @@
 #define CASES 12
 #define CASE_EVERY 0.22f    /* seconds between two bursts */
 #define CASE_FALLS 1.35f    /* seconds a case falls for */
-#define CASE_OPEN 90.0f     /* metres above the beacon it bursts at */
+#define CASE_OPEN 100.0f    /* metres above the beacon it bursts at */
 #define CASE_LEAN 0.5f      /* radians off straight down its missiles leave at */
 #define SPREAD_GROUND 40.0f /* metres the furthest missile that finds no enemy comes down from the middle of them all, */
 #define SPREAD_AHEAD 12.0f  /* which is this far past the beacon, so that the first come down ahead of it */
