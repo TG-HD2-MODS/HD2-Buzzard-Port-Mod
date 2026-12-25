@@ -109,6 +109,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## To-do list
 
 - [ ] Test if hit voiceline is working or if it is just rng
+- [ ] Shared cooldown or something similar that prevents multiple Buzzard stratagems from one person from being used at the same time, in the same way that the Eagle prevents this from happening
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
