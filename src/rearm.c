@@ -36,7 +36,7 @@ void RearmLanded(void) { g_landed = 1; }
 
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading)
 {
-    static const uint64_t quiet[1] = {0x09F0FA5A99510465ull};
+    static const uint64_t quiet[1] = {EMPTY_BOX};
     HfStratagem s = {sizeof s};
     s.base = HF_STRATAGEM_ORBITAL_SMOKE_STRIKE; /* the loader takes only a base that players can pick; RearmRow does the rest */
     s.name = "tg/buzzard_port/rearm";
@@ -103,6 +103,15 @@ const Strike* StrikeOf(uint32_t type)
 {
     for (int i = 0; i < STRIKE_COUNT; i++) if (type != 0 && g_strikes[i].type == type) return &g_strikes[i];
     return NULL;
+}
+
+uint32_t SlotTypes(HfMod* mod, uint32_t* out, uint32_t most)
+{
+    uint8_t* record = LocalRecord(mod);
+    uint32_t n = 0;
+    if (record == NULL || *SlotCount(record) > SLOTS_MAX) return 0;
+    for (; n < *SlotCount(record) && n < most; n++) out[n] = Slots(record)[n].type;
+    return n;
 }
 
 int RearmStrikes(HfMod* mod)

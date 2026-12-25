@@ -206,7 +206,7 @@ static uint32_t AddStratagem(const HfApi* hf, HfMod* mod, StrikeId id, const cha
                              const char* icon, uint32_t traits, uint32_t heading)
 {
     /* The beacon calls in an invisible trigger box: the bombs and the aircraft are the mod's. */
-    static const uint64_t quiet[1] = {0x09F0FA5A99510465ull};
+    static const uint64_t quiet[1] = {EMPTY_BOX};
     const Strike* st = &g_strikes[id];
     HfStratagem s = {sizeof s};
     s.base = HF_STRATAGEM_ORBITAL_SMOKE_STRIKE;
@@ -451,30 +451,49 @@ void StrikesBlast(HfMod* mod, int strike, const BlastValues* v)
 
 /* How a stratagem arrives, by the Eagle Airstrike's row. An orbital makes the Super Destroyer take up its position first, and anti-air leaves it
  * alone; an Eagle comes at once and is blocked. So the strikes are of the Eagles' kind for all but the two calls that would do an
- * Eagle's work for them: sending the jet, and using up Eagle Rearm (main.c). */
-typedef struct Kind { uint32_t delivery, origin; } Kind;
-static Kind g_eagle, g_orbital; /* the orbital: as the row was copied */
+ * Eagle's work for them: sending the jet, and using up Eagle Rearm (main.c). As a beacon of that kind lands the game plans the way of the jet
+ * in the row's payload, and crashes if that is no jet: so they have the Eagle's there, which never comes, and the empty box only for the call that
+ * would send it. */
+typedef struct Kind { uint32_t delivery, origin; uint64_t payload[1]; } Kind;
+static Kind g_eagle, g_orbital = {.payload = {EMPTY_BOX}}; /* the orbital: as the row was copied */
 static int g_kinds;             /* 1: both are known. -1: no Eagle's row was found, so they stay orbitals */
 #define ROW_LINE 0xE4           /* what Mission Control says as it is called: the Eagles have 0 */
 
-static void EagleKind(HfMod* mod, const HfStratagemSettings* mine)
+/* One of the game's own rows. 0: it does not read. */
+static int StockRow(HfMod* mod, uint32_t type, HfStratagemSettings* out)
 {
     const HfApi* hf = HF_API(mod);
     size_t size = 0;
     const uintptr_t game = hf->module_base("game.dll", &size);
     uintptr_t at = 0;
+    if (game == 0 || type == 0 || type >= 150 || hf->read(game + ROW_LIST + type * 8u, &at, 8) != 0 || at == 0) return 0;
+    return hf->read(at, out, sizeof *out) == 0 && out->type == type;
+}
+
+int IsEagle(HfMod* mod, uint32_t type)
+{
+    HfStratagemSettings row;
+    return StockRow(mod, type, &row) && row.delivery == 0 && row.linked_type == HF_STRATAGEM_EAGLE_REARM;
+}
+
+static void EagleKind(HfMod* mod, const HfStratagemSettings* mine)
+{
+    const HfApi* hf = HF_API(mod);
     HfStratagemSettings eagle = {0};
-    if (game == 0 || hf->read(game + ROW_LIST + HF_STRATAGEM_EAGLE_AIRSTRIKE * 8u, &at, 8) != 0 || at == 0 || hf->read(at, &eagle, sizeof eagle) != 0
-        || eagle.type != HF_STRATAGEM_EAGLE_AIRSTRIKE || eagle.delivery != 0 || eagle.linked_type != HF_STRATAGEM_EAGLE_REARM || mine->delivery != 1)
+    uint64_t jet = 0;
+    if (!IsEagle(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE) || !StockRow(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, &eagle) || eagle.payload_count == 0 || eagle.payload == 0
+        || hf->read((uintptr_t)eagle.payload, &jet, sizeof jet) != 0 || jet == 0 || jet == EMPTY_BOX || mine->delivery != 1)
     {
         g_kinds = -1;
-        hf->log(mod, "the Eagle's row was not found (type %u, kind %u; a strike's kind %u): the strikes come as orbitals", eagle.type, eagle.delivery, mine->delivery);
+        hf->log(mod, "the Eagle's row or its jet was not found (type %u, kind %u; a strike's kind %u): the strikes come as orbitals", eagle.type, eagle.delivery, mine->delivery);
         return;
     }
     g_kinds = 1;
-    g_eagle = (Kind){eagle.delivery, eagle.origin_type};
-    g_orbital = (Kind){mine->delivery, mine->origin_type};
-    hf->log(mod, "the strikes are of the Eagles' kind: %u from %u, in place of %u from %u", g_eagle.delivery, g_eagle.origin, g_orbital.delivery, g_orbital.origin);
+    g_eagle = (Kind){eagle.delivery, eagle.origin_type, {jet}};
+    g_orbital.delivery = mine->delivery;
+    g_orbital.origin = mine->origin_type;
+    hf->log(mod, "the strikes are of the Eagles' kind: %u from %u, in place of %u from %u; the jet is %016llx, its row's traits %08x", g_eagle.delivery, g_eagle.origin,
+            g_orbital.delivery, g_orbital.origin, (unsigned long long)jet, eagle.traits);
 }
 
 static volatile int g_held; /* a call to the game that must see orbitals is under way */
@@ -484,6 +503,7 @@ static HfStratagemSettings* KindRow(HfMod* mod, uint32_t type)
     return g_kinds == 1 && StrikeOf(type) != NULL ? (HfStratagemSettings*)HF_API(mod)->stratagem_row(type) : NULL;
 }
 
+/* The kind changes while the payload is a jet: an Eagle's kind is never seen with the box. */
 int StrikeAsOrbital(HfMod* mod, uint32_t type)
 {
     HfStratagemSettings* row = KindRow(mod, type);
@@ -491,6 +511,7 @@ int StrikeAsOrbital(HfMod* mod, uint32_t type)
     g_held = 1;
     row->delivery = g_orbital.delivery;
     row->origin_type = g_orbital.origin;
+    row->payload = (uint64_t)(uintptr_t)g_orbital.payload;
     return 1;
 }
 
@@ -499,8 +520,10 @@ void StrikeAsEagle(HfMod* mod, uint32_t type)
     HfStratagemSettings* row = KindRow(mod, type);
     if (row != NULL)
     {
-        row->delivery = g_eagle.delivery;
+        row->payload = (uint64_t)(uintptr_t)g_eagle.payload;
+        row->payload_count = 1;
         row->origin_type = g_eagle.origin;
+        row->delivery = g_eagle.delivery;
     }
     g_held = 0;
 }

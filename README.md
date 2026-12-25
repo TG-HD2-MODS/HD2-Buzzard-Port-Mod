@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 15)
+# Buzzard Port (Pre-Release Build 16)
 
-Pre-Release Build 15. Testing: no destroyer repositioning, the anti-air block and the shared cooldown.
+Pre-Release Build 16. Testing: a fix for Build 15's crash as a beacon landed, no destroyer repositioning, the anti-air block and the shared cooldown.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -56,7 +56,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 They are called as the Eagle's are:
 
 - **No repositioning:** the Super Destroyer does not have to take up its position first, on any map.
-- **Anti-air blocks them:** while a working Anti-Air Emplacement has you in its range, 150 m, the strikes can't be called, and the stratagem shows it. Destroy it or call from outside its range. It does not shoot the Buzzard down.
+- **Anti-air blocks them:** while a working Anti-Air Emplacement has you in its range, 150 m, the strikes can't be called, and the stratagem says "Obstructed by Anti-Air". Destroy it or call from outside its range. It does not shoot the Buzzard down.
 - **One at a time:** using a strike puts your other Buzzard strikes on the same cooldown.
 
 ## The pilot
@@ -123,4 +123,4 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
-strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, anti-air, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
+strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.

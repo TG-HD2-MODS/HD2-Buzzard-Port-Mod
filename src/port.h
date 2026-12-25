@@ -5,7 +5,7 @@
  *   bomber.c   the aircraft, and the bombs and missiles as they are seen
  *   missiles.c the pursuit missiles' steering
  *   rearm.c    Buzzard Rearm, and the cooldown one player's strikes share
- *   antiair.c  Anti-Air Emplacements that keep the strikes from being called
+ *   antiair.c  what the stratagem list shows near an Anti-Air Emplacement, for the log
  *   voice.c    the pilot on the radio: his lines, read from the live game (voicebank.c), and when he says them
  *   settings.c what a player can change in the HellForge editor, where it is kept, and whose counts in co-op */
 #pragma once
@@ -16,7 +16,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 15
+#define PORT_BUILD 16
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -33,6 +33,7 @@
 
 #define ROW_LIST 0x37CB600u /* game.dll: the vanilla stratagems' rows, by type */
 #define ROW_SIZE 400u
+#define EMPTY_BOX 0x09F0FA5A99510465ull /* an invisible trigger box: what a call sends that this mod does the work of */
 
 typedef enum { STRIKE_NUKE, STRIKE_NAPALM, STRIKE_BOMBS, STRIKE_MISSILES, STRIKE_STRAFE, STRIKE_SMOKE, STRIKE_GAS, STRIKE_500KG, STRIKE_COUNT } StrikeId;
 
@@ -109,6 +110,7 @@ void StrikesExplosion(HfMod* mod, const HfExplosionEvent* e);
 void StrikesClear(void);
 int StrikeAsOrbital(HfMod* mod, uint32_t type); /* its row is an orbital's again, for as long as a call to the game takes. 1: it was an Eagle's, so StrikeAsEagle is due */
 void StrikeAsEagle(HfMod* mod, uint32_t type);
+int IsEagle(HfMod* mod, uint32_t type); /* one of the game's own */
 void BombFall(const Call* call, int n, Fall* out);
 void FlightAt(const Call* call, float clock, Flight* out);
 Strafe StrafeOf(const Call* call);
@@ -146,6 +148,7 @@ typedef struct Slot
 _Static_assert(sizeof(Slot) == 0x30 && offsetof(Slot, cooldown_end) == 0x18, "a slot's layout");
 const Strike* StrikeOf(uint32_t type); /* NULL: the stratagem is not one of the strikes */
 void SharedCooldownHook(HfMod* mod);
+uint32_t SlotTypes(HfMod* mod, uint32_t* out, uint32_t most); /* what this player has with them, in the list's order */
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading);
 void RearmTick(HfMod* mod, float dt);
 int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */

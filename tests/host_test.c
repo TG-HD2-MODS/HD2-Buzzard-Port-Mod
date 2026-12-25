@@ -32,9 +32,12 @@ static void* descriptors[2] = {descriptor[0], descriptor[1]}; /* the thrower and
 static HfFn_UseListStratagem use_list;
 static HfFn_ActivateStratagemBeacon activate;
 static HfFn_StartStratagemCooldown start_cooldown;
-static HfFn_ListStratagemUsable usable;
-static HfEventCallback game_loaded;
-static int activated, no_activate, turret_near, turret_asked, game_says = 1;
+static HfFn_UpdateHudStratagemList update_hud;
+static uint8_t* hud;
+static int hud_told; /* what the log said of the list */
+static int activated, no_activate, turret_near, turret_asked;
+static const uint64_t jet[1] = {0x1EA61Eull};
+static uint64_t eagle_payload[1];
 static int hidden, used, landed_drawn;
 static uint8_t position[2 * 0xA4];
 static int shots, blasts, waiting, units, destroyed;
@@ -55,15 +58,15 @@ static int tracked[0x800];
 static int n_hits, enemies;
 static const float enemy_at[4][3] = {{110.0f, 60.0f, 10.0f}, {70.0f, 100.0f, 10.0f}, {130.0f, 95.0f, 10.0f}, {80.0f, 300.0f, 10.0f}}; /* the last down the line of bursts */
 
-static void Log(HfMod* m, const char* f, ...) { (void)m; va_list a; va_start(a, f); printf("  %7.2f  ", (double)now_s); vprintf(f, a); va_end(a); puts(""); }
+static void Log(HfMod* m, const char* f, ...) { (void)m; hud_told += strstr(f, "the list shows") != NULL; va_list a; va_start(a, f); printf("  %7.2f  ", (double)now_s); vprintf(f, a); va_end(a); puts(""); }
 static const char* LastLog(HfMod* m) { (void)m; return "(why)"; }
-static int On(HfMod* m, HfEvent e, HfEventCallback c, void* u) { (void)m; (void)u; if (e == HF_EVENT_PROJECTILES_READY) rows_ready = c; if (e == HF_EVENT_GAME_LOADED) game_loaded = c; return 0; }
+static int On(HfMod* m, HfEvent e, HfEventCallback c, void* u) { (void)m; (void)u; if (e == HF_EVENT_PROJECTILES_READY) rows_ready = c; return 0; }
 static int Subscribe(HfMod* m, uint32_t k, HfListener l, void* u, int32_t p) { (void)m; (void)u; (void)p; listeners[k] = l; return 1; }
 static int OnThread(HfMod* m, HfTickCallback c, void* u) { (void)m; (void)u; tick = c; return 1; }
 static uint32_t AddDamage(HfMod* m, const HfDamage* d) { (void)m; (void)d; return 700 + n_damage++; }
 static uint32_t AddBlast(HfMod* m, const HfExplosion* e) { (void)m; blast[n_blast].inner_radius = e->inner_radius; blast[n_blast].outer_radius = e->outer_radius; blast[n_blast].shockwave_radius = e->shockwave_radius; return 500 + n_blast++; }
 static uint32_t AddShot(HfMod* m, const HfProjectile* p) { (void)m; shot[n_shot].expiry_explosion = p->expiry_explosion; return 400 + n_shot++; }
-static uint32_t AddStrat(HfMod* m, const HfStratagem* s) { (void)m; CHECK(s->base == HF_STRATAGEM_ORBITAL_SMOKE_STRIKE); strat[n_strat].type = 150 + n_strat; strat[n_strat].uses = (uint32_t)s->uses; strat[n_strat].cooldown = s->cooldown; strat[n_strat].delivery = 1; strat[n_strat].origin_type = 7; memset((uint8_t*)&strat[n_strat] + 0xE4, 0x11, 4); return 150 + n_strat++; }
+static uint32_t AddStrat(HfMod* m, const HfStratagem* s) { (void)m; CHECK(s->base == HF_STRATAGEM_ORBITAL_SMOKE_STRIKE); strat[n_strat].type = 150 + n_strat; strat[n_strat].uses = (uint32_t)s->uses; strat[n_strat].cooldown = s->cooldown; strat[n_strat].delivery = 1; strat[n_strat].payload = (uint64_t)(uintptr_t)s->payload; strat[n_strat].payload_count = s->payload_count; strat[n_strat].origin_type = 7; memset((uint8_t*)&strat[n_strat] + 0xE4, 0x11, 4); return 150 + n_strat++; }
 static uint32_t AddCategory(HfMod* m, const HfStratagemCategory* c) { (void)m; (void)c; return 1; }
 static uintptr_t DamageRow(uint32_t i) { return (uintptr_t)&damage[i - 700]; }
 static uintptr_t BlastRow(uint32_t i) { return (uintptr_t)&blast[i - 500]; }
@@ -242,7 +245,7 @@ static uint32_t Find(HfMod* m, const HfEntityQuery* q, HfFoundEntity* out, uint3
     CHECK(q->size == sizeof *q && q->radius > 0 && n >= 1);
     if (q->resource == 0xAEAEF7A1851E6C9Dull) /* anti-air: asked for around this player, as far as its own record reaches */
     {
-        CHECK(q->radius == 140.0f && q->centre[0] == 100.0f && q->centre[1] == 50.0f);
+        CHECK(q->radius == 150.0f && q->centre[0] == 100.0f && q->centre[1] == 50.0f);
         turret_asked++;
         if (turret_near) out[0] = (HfFoundEntity){.entity = 500, .distance = 90.0f, .health = 800};
         return (uint32_t)turret_near;
@@ -268,6 +271,8 @@ static HfStratagemSettings* Kind(uint32_t type, uint32_t delivery)
 {
     HfStratagemSettings* row = (HfStratagemSettings*)StratRow(type);
     CHECK(row != NULL && row->delivery == delivery && row->origin_type == (delivery == 0 ? 3u : 7u));
+    /* an Eagle's kind with no jet for its payload crashes the game as the beacon lands, and an orbital's with one would send the jet's body */
+    CHECK(row != NULL && row->payload_count == 1 && *(const uint64_t*)(uintptr_t)row->payload == (delivery == 0 ? jet[0] : 0x09F0FA5A99510465ull));
     return row;
 }
 static void GameUse(uint64_t a, uint64_t p, const uint32_t* u, const float* w, uint8_t f)
@@ -281,7 +286,7 @@ static uint64_t GameActivate(void* m, int32_t e, uint32_t t, const float* p, voi
 {
     (void)m; (void)r;
     CHECK(e == 6 && t == 55 && a == 1 && b == 2 && c == 3 && d == 4);
-    if (type >= 150 && type != REARM) CHECK(StratRow(type) != 0 && ((HfStratagemSettings*)StratRow(type))->delivery == 1); /* an Eagle's would send a jet */
+    if (type >= 150 && type != REARM) Kind(type, 1); /* an Eagle's would send a jet */
     HfStratagemEvent ev = {{sizeof ev, HF_ON_STRATAGEM, 0}, type, 0, {p[0], p[1], p[2]}};
     activated++;
     listeners[HF_ON_STRATAGEM](MOD, &ev.info, NULL);
@@ -296,21 +301,7 @@ static void GameCooldown(void* h, uint64_t p, uint32_t slot, uint8_t stamp, floa
     const uint64_t from = *(uint64_t*)(s + 0x20);
     if (StratRow(*(uint32_t*)s) != 0) *(uint64_t*)(s + 0x18) = (from > game_clock.now ? from : game_clock.now) + (uint64_t)(((HfStratagemSettings*)StratRow(*(uint32_t*)s))->cooldown * 1e6f);
 }
-static uint8_t GameUsable(const void* s, const uint8_t* l, uint32_t r) { (void)s; (void)l; (void)r; return (uint8_t)game_says; }
-static int HookAt(HfMod* m, uintptr_t at, void* detour, void** original)
-{
-    (void)m;
-    CHECK(at == (uintptr_t)GameUsable && usable == NULL);
-    usable = (HfFn_ListStratagemUsable)detour; *original = (void*)GameUsable;
-    return 0;
-}
-static uintptr_t Record(const char* c, uint64_t id, uint32_t* stride)
-{
-    static HfStratagemBlocker turret = {.radius = 140.0f, .initially_enabled = 1};
-    CHECK(!strcmp(c, "StratagemBlockerComponentData"));
-    *stride = sizeof turret;
-    return id == 0xAEAEF7A1851E6C9Dull ? (uintptr_t)&turret : 0;
-}
+static void GameUpdateHud(uint8_t* list, float step, uint32_t player, float fade) { CHECK(list == hud && step == 0.5f && player == 55 && fade == 1.0f); }
 static int Hook(HfMod* m, const char* n, void* detour, void** original, int32_t p)
 {
     (void)m; (void)p;
@@ -321,6 +312,7 @@ static int Hook(HfMod* m, const char* n, void* detour, void** original, int32_t 
         return 0;
     }
     if (!strcmp(n, "StartStratagemCooldown")) { start_cooldown = (HfFn_StartStratagemCooldown)detour; *original = (void*)GameCooldown; return 0; }
+    if (!strcmp(n, "UpdateHudStratagemList")) { update_hud = (HfFn_UpdateHudStratagemList)detour; *original = (void*)GameUpdateHud; return 0; }
     CHECK(!strcmp(n, "UseListStratagem"));
     use_list = (HfFn_UseListStratagem)detour; *original = (void*)GameUse;
     return 0;
@@ -333,7 +325,7 @@ static void Link(void* w, uint32_t id, uint32_t u, int32_t n, const float pose[1
 static uintptr_t Function(HfMod* m, const char* n)
 {
     (void)m;
-    static const struct { const char* name; void* fn; } all[] = {{"ListStratagemUsable", (void*)GameUsable}, {"UnitHasNode", (void*)HasNode}, {"UnitNode", (void*)Node}, {"UnitWorldPose", (void*)WorldPose}, {"MainWorld", (void*)World}, {"CanGetResource", (void*)Can},
+    static const struct { const char* name; void* fn; } all[] = {{"UnitHasNode", (void*)HasNode}, {"UnitNode", (void*)Node}, {"UnitWorldPose", (void*)WorldPose}, {"MainWorld", (void*)World}, {"CanGetResource", (void*)Can},
         {"WorldSpawnUnit", (void*)SpawnUnit}, {"UnitFromHandle", (void*)Unit}, {"UnitSetLocalPose", (void*)Pose}, {"UpdateUnit", (void*)Update}, {"WorldQueueUnitsDestroy", (void*)Destroy}};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (!strcmp(all[i].name, n)) return (uintptr_t)all[i].fn;
     return 0;
@@ -438,6 +430,7 @@ static void Throw(uint32_t strike, float x, float y, float z)
     const float at[3] = {x, y, z};
     uint32_t use[3] = {g_strikes[strike].type, 31, 55};
     for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == use[0]) use[1] = i;
+    Kind(g_strikes[strike].type, no_activate ? 1 : 0); /* the beacon lands: the game reads the row to plan its way */
     int before = used;
     if (!missed)
     {
@@ -609,7 +602,7 @@ int main(void)
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
     api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
-    api.game_state = GameState; api.hook = HookAt; api.component_record = Record;
+    api.game_state = GameState;
     api.set_text = SetText;
     static void* gui[126], *gui_api[3] = {NULL, NULL, gui};
     gui[125] = (void*)TextOfId;
@@ -619,6 +612,7 @@ int main(void)
     eagle_rearm.type = HF_STRATAGEM_EAGLE_REARM; eagle_rearm.delivery = 7; eagle_rearm.cooldown = 150.0f; eagle_rearm.uses = 0xFFFFFFFFu;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_REARM * 8) = &eagle_rearm;
     eagle_airstrike.type = HF_STRATAGEM_EAGLE_AIRSTRIKE; eagle_airstrike.delivery = 0; eagle_airstrike.origin_type = 3; eagle_airstrike.linked_type = HF_STRATAGEM_EAGLE_REARM;
+    eagle_payload[0] = jet[0]; eagle_airstrike.payload = (uint64_t)(uintptr_t)eagle_payload; eagle_airstrike.payload_count = 1;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_AIRSTRIKE * 8) = &eagle_airstrike;
     ((HfLocalUser*)user_object)->peer = 1234;
     ((HfPlayerHistory*)history)->count = 1;
@@ -640,7 +634,6 @@ int main(void)
     fclose(old);
     no_activate = getenv("NO_ACTIVATE") != NULL; /* the hook that keeps a jet from being sent is not in: they must stay orbitals */
     CHECK(hellforge_mod_init(&api, MOD) == 0);
-    game_loaded(MOD, HF_EVENT_GAME_LOADED, NULL);
     CHECK(groups[GroupAt("mod/tg/buzzard_port/pursuit_missile_strike", NULL)].f[2].configured.data.f64 == 9.0);
     CHECK(groups[GroupAt("mod/tg/buzzard_port/napalm_barrage", NULL)].f[1].configured.data.f64 == 1.6);
     damage[13].standard_damage = 1500; damage[13].durable_damage = 1400; /* the Eagle 500kg's, as copied */
@@ -1087,31 +1080,30 @@ int main(void)
     start_cooldown(history, 9999, 1, 1, 0.0f);
     CHECK(SLOT_END(1) == own && SLOT_END(2) == own);
 
-    puts("-- anti-air near: the Buzzard's strikes can't be called, all else can, and it ends with the emplacement");
-    #define CAN(i) usable(NULL, history + 0x38, (uint32_t)(i))
-    *(uint64_t*)(history + 0x38 + 0x9E8) = 1234;
-    SLOT_END(1) = SLOT_END(2) = 0;
+    puts("-- anti-air near: the log says how the list shows the strikes beside an Eagle, and only when it changes");
+    hud = calloc(1, 0x110 + 16 * 0x3760);
+    #define SHOWN(i) (*(uint32_t*)(hud + 0x110 + (i) * 0x3760 + 0x14CC))
+    SLOT_TYPE(0) = HF_STRATAGEM_EAGLE_AIRSTRIKE;
+    update_hud(hud, 0.5f, 55, 1.0f);
     Run(1);
-    CHECK(CAN(0) && CAN(1) && CAN(2) && turret_asked > 0);
+    CHECK(turret_asked > 0 && hud_told == 0);
     turret_near = 1;
     Run(1);
-    CHECK(CAN(0) && !CAN(1) && !CAN(2) && CAN(3)); /* past the list's end the game is asked alone */
-    *(uint64_t*)(history + 0x38 + 0x9E8) = 9999;
-    CHECK(CAN(1)); /* another player's list, as the HUD shows it */
-    *(uint64_t*)(history + 0x38 + 0x9E8) = 1234;
-    game_says = 0;
-    CHECK(!CAN(0) && !CAN(1));
-    game_says = 1;
+    CHECK(hud_told == 3); /* the Eagle and both strikes */
+    SHOWN(1) = 9;
+    Run(2);
+    CHECK(hud_told == 4);
     turret_near = 0;
     Run(1);
-    CHECK(CAN(1));
+    CHECK(hud_told == 7);
     turret_near = 1;
     Run(1);
     listeners[HF_ON_MISSION_END](MOD, &over.info, NULL); listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
-    CHECK(CAN(1));
     turret_near = 0;
+    SLOT_TYPE(0) = 30;
 
     puts("-- at rest every strike is of the Eagles' kind, also on rows made anew, and without the smoke strike's line");
+    static const uint64_t box[1] = {0x09F0FA5A99510465ull};
     for (int pass = 0; pass < 2; pass++)
     {
         for (int i = 0; i < STRIKE_COUNT; i++)
@@ -1120,7 +1112,7 @@ int main(void)
             memcpy(&line, (uint8_t*)&strat[i] + 0xE4, 4);
             Kind(g_strikes[i].type, no_activate ? 1 : 0);
             CHECK(line == (no_activate ? 0x11111111u : 0u) && strat[i].call_in_time == g_strikes[i].call_in);
-            strat[i].delivery = 1; strat[i].origin_type = 7; strat[i].call_in_time = 0.0f; memset((uint8_t*)&strat[i] + 0xE4, 0x11, 4);
+            strat[i].delivery = 1; strat[i].origin_type = 7; strat[i].payload = (uint64_t)(uintptr_t)box; strat[i].call_in_time = 0.0f; memset((uint8_t*)&strat[i] + 0xE4, 0x11, 4);
         }
         Run(0.1f);
     }

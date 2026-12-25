@@ -276,12 +276,6 @@ static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
     g_stretch = 1.0f;
 }
 
-static void OnGame(HfMod* mod, HfEvent event, void* user)
-{
-    (void)event; (void)user;
-    AntiAirHook(mod);
-}
-
 static void OnRows(HfMod* mod, HfEvent event, void* user)
 {
     (void)event; (void)user;
@@ -319,7 +313,7 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     if (hf_hook_UseListStratagem(mod, OnUse, &g_use_list, 0) != 0) hf->log(mod, "the start of a call is not seen (%s): strikes come late", hf->last_log(mod));
     if (hf_hook_ActivateStratagemBeacon(mod, OnActivate, &g_activate, 0) != 0) hf->log(mod, "the strikes stay orbitals: %s", hf->last_log(mod));
     SharedCooldownHook(mod);
-    hf_on_game_loaded(mod, OnGame, NULL);
+    AntiAirHook(mod);
     hf_on_projectiles_ready(mod, OnRows, NULL);
     hf_on_stratagem(mod, OnStratagem, NULL, 0);
     hf_on_explosion(mod, OnExplosion, NULL, 0);
