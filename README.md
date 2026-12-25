@@ -1,6 +1,6 @@
 # Buzzard Port (Pre-Release Build 13)
 
-Pre-Release Build 13. Testing: the Buzzard's pilot speaks on the radio, and Mission Control no longer calls out a smokescreen.
+Pre-Release Build 13. Tested in the game, solo: the Buzzard's pilot speaks on the radio.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -108,7 +108,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 ## To-do list
 
-- [ ] Buzzard voicelines (build 13 adds them; to be checked in the game)
+- [ ] Test if hit voiceline is working or if it is just rng
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
