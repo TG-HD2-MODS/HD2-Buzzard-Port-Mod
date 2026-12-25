@@ -1,6 +1,6 @@
 # Buzzard Port (Pre-Release Build 14)
 
-Pre-Release Build 14. Testing: no smokescreen subtitle on a Buzzard call, and the 200kg bombs' three columns closer together.
+Pre-Release Build 14. Tested in the game, solo.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
