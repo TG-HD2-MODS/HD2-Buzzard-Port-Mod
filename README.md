@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 13)
+# Buzzard Port (Pre-Release Build 14)
 
-Pre-Release Build 13. Tested in the game, solo: the Buzzard's pilot speaks on the radio.
+Pre-Release Build 14. Testing: no smokescreen subtitle on a Buzzard call, and the 200kg bombs' three columns closer together.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -45,7 +45,7 @@ cooldown of 22.5 s and a rearm of 240 s.
 
 - **Mini-Nuke Strike:** one bomb. It hits for 2,000, sticks in the ground, and goes off 0.7 seconds later, as the countdown ends, for 10,000 damage out to 17 m, falling away to 25 m, with a shockwave to 45 m.
 - **Napalm Barrage:** 25 bombs in three columns 14 m apart, from the beacon to 61 m past it, along the line from you. Each hits for 1,500 and bursts for 250 out to 1.6 m, falling away to 8 m, and sets fires.
-- **200kg Bombing Run:** 25 bombs in three columns 24 m apart, from the beacon to 93 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
+- **200kg Bombing Run:** 25 bombs in three columns 18 m apart, from the beacon to 93 m past it. Each hits for 2,000 and bursts for 1,500 out to 5.3 m, falling away to 16 m, with a shockwave to 20 m.
 - **Pursuit Missile Strike:** 12 cases, which burst one after another 100 m up, in a line that starts at the beacon and runs 270 m past it. Each lets out 4 missiles, 48 in all. They turn to the enemies within 60 m of the beacon and of that line, shared out among them. With no enemy there they fly on: each fans out, winds its way forward and dives, so that they land in a line from about 50 m to 340 m past the beacon. Each hits for 200 and bursts for 600 out to 2.5 m, falling away to 5 m.
 - **Heavy Strafing Run:** the aircraft dives and fires 50 autocannon rounds from its two guns in one second, along a line from the beacon to 80 m past it (both can be changed, see below). Each hits for 450 and bursts for 150 out to 2 m, falling away to 4 m.
 - **Smoke Barrage:** 12 smoke bombs in three columns 21 m apart, from the beacon to 53 m past it. Each leaves the Eagle Smoke Strike's cloud.
@@ -68,7 +68,7 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 - He says each line once before he repeats any. In co-op everyone hears him answer and drop; the rest is for each player's own Buzzard.
 - He goes out on the Eagle pilot's radio channel, so the game's voice volume counts for him too.
 - He speaks English, whatever the game's language. There are no subtitles.
-- Mission Control's "Launching smokescreen" and "Deploying smokescreen" are kept quiet while you carry a Buzzard strike, since the strikes are copies of the Orbital Smoke Strike. If anyone in the mission brought a smoke strike of the game's own, only while a Buzzard strike is under way. Its subtitle may still show.
+- Mission Control's "Launching smokescreen" and "Deploying smokescreen" are kept quiet, and their subtitles blank, while you carry a Buzzard strike, since the strikes are copies of the Orbital Smoke Strike. If anyone in the mission brought a smoke strike of the game's own, only while a Buzzard strike is under way.
 - If HELLDIVERS 2 is not found in Steam he stays silent and the strikes work as ever. The mod's log says which line was said and what its words are.
 
 ## Change them in the HellForge editor

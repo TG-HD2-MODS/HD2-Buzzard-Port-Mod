@@ -26,6 +26,11 @@ typedef uint64_t (*VoicePost)(void* world, uint32_t event, void* object, uint64_
 /* Mission Control's lines for the Orbital Smoke Strike, whose copies the strikes are: "Launching smokescreen." and "Deploying
  * smokescreen.", two takes of each. VoiceTick has them stopped as they start. */
 static const uint32_t kStockLines[] = {0x06121EB5u, 0x06121EB6u, 0x589E1C81u, 0x589E1C82u};
+/* ... and their subtitles. */
+static const uint32_t kStockTexts[] = {0x1D3A5089u, 0x13538021u};
+#define GUI_API 0x3326308u /* in game.dll: the engine's calls, whose +0x10 names the list with the text lookup */
+#define GUI_API_TEXT 0x3E8u
+typedef const char* (*TextOf)(uint32_t id);
 #define STOP 0 /* AkActionOnEventType_Stop */
 #define EVERYWHERE (~0ull) /* on any game object */
 #define CURVE_LINEAR 4
@@ -309,7 +314,45 @@ static void PassTick(HfMod* mod, Pass* p, float dt)
     uint32_t gone = Gone(mod, p);
     p->on = 0;
     HF_API(mod)->log(mod, "%s: %u of the %u enemies there are gone", s->title, gone, p->count);
-    if (gone >= (s->fuse != 0.0f ? 1u : 3u) && Random(2) == 0) Say(mod, SAY_HIT, (int)p->call.strike, 0);
+    if (gone < (s->fuse != 0.0f ? 1u : 3u)) return;
+    if (Random(2) != 0) HF_API(mod)->log(mod, "pilot: says nothing about it this time (one in two)");
+    else if (!Say(mod, SAY_HIT, (int)p->call.strike, 0)) HF_API(mod)->log(mod, "pilot: would have said something about it, but could not");
+}
+
+/* The game's own text for an id, in the language it is in ("": none). */
+static const char* GameText(HfMod* mod, uint32_t id)
+{
+    const HfApi* hf = HF_API(mod);
+    size_t size = 0;
+    uintptr_t at = hf->module_base("game.dll", &size);
+    if (at == 0 || hf->read(at + GUI_API, &at, 8) != 0 || at == 0 || hf->read(at + 0x10, &at, 8) != 0 || at == 0) return "";
+    if (hf->read(at + GUI_API_TEXT, &at, 8) != 0 || at == 0) return "";
+    const char* text = ((TextOf)at)(id);
+    return text != NULL ? text : "";
+}
+
+/* The subtitles of those lines are blank while the lines are stopped, and the game's again after. */
+static void HushSubtitles(HfMod* mod, int hush)
+{
+    enum { TEXTS = sizeof kStockTexts / sizeof kStockTexts[0] };
+    static char own[TEXTS][256];
+    static int asked, hushed;
+    const HfApi* hf = HF_API(mod);
+    if (hush == hushed || hf->size < offsetof(HfApi, set_text) + sizeof hf->set_text || hf->set_text == NULL) return;
+    hushed = hush;
+    for (size_t i = 0; i < TEXTS; i++)
+    {
+        if (!asked)
+        {
+            snprintf(own[i], sizeof own[i], "%s", GameText(mod, kStockTexts[i]));
+            hf->log(mod, "Mission Control: the subtitle %08x is \"%s\"", kStockTexts[i], own[i]);
+        }
+        if (own[i][0] == 0) continue; /* could not be put back */
+        /* a subtitle may begin with the times it is shown between */
+        int done = hf->set_text(mod, kStockTexts[i], !hush ? own[i] : own[i][0] == '{' ? "{0.00->0.01} " : " ");
+        if (!asked) hf->log(mod, "Mission Control: the subtitle %08x %s", kStockTexts[i], done == 0 ? "is blank" : "cannot be changed");
+    }
+    asked = 1;
 }
 
 static void StopStockLines(HfMod* mod)
@@ -340,7 +383,14 @@ void VoiceRearm(int back) { g_back = back; g_leaves = !back; }
 void VoiceLanded(HfMod* mod)
 {
     if (HF_API(mod)->game_state(mod) != HF_STATE_MISSION) return;
-    if (!g_landed) g_arrives = ARRIVES_AFTER;
+    if (!g_landed)
+    {
+        HfClock* clock = hf_global_Clock(mod); /* or he would report in with the same line every time the game is started */
+        if (clock != NULL) g_random ^= (uint32_t)(clock->now ^ clock->now >> 32);
+        if (g_random == 0) g_random = 1;
+        HF_API(mod)->log(mod, "pilot: his dice start at %08x", g_random);
+        g_arrives = ARRIVES_AFTER;
+    }
     g_landed = 1;
 }
 
@@ -361,7 +411,9 @@ void VoiceTick(HfMod* mod, float dt)
     }
     /* A call is seen a second after its beacon starts, and Mission Control's line may come before that. So with a Buzzard strike aboard it is kept
      * quiet all along, unless someone brought a smoke strike it belongs to. */
-    if (flying || (hf->game_state(mod) == HF_STATE_MISSION && RearmStrikes(mod) > 0 && !SmokeCarried(mod))) StopStockLines(mod);
+    int hush = flying || (hf->game_state(mod) == HF_STATE_MISSION && RearmStrikes(mod) > 0 && !SmokeCarried(mod));
+    if (hush) StopStockLines(mod);
+    HushSubtitles(mod, hush);
     if (g_arrives > 0.0f && (g_arrives -= dt) <= 0.0f && !g_called && RearmStrikes(mod) > 0) Say(mod, SAY_ARRIVE, -1, 0);
     if (flying || g_talking > 0.0f) return; /* a rearm begins as the last call is made, before he has dropped it */
     if (g_leaves) { g_leaves = 0; Say(mod, SAY_LEAVE, -1, 0); }

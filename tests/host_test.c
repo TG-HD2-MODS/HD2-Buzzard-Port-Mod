@@ -128,6 +128,16 @@ static int Read(uintptr_t a, void* b, size_t n)
     memcpy(b, (void*)a, n);
     return 0;
 }
+/* the game's text for the two subtitles, one with the times it is shown between */
+static char subtitle[2][64] = {"Launching smokescreen.", "{0.00->1.20} Deploying smokescreen."};
+static const char* TextOfId(uint32_t id) { return id == 0x1D3A5089u ? subtitle[0] : id == 0x13538021u ? subtitle[1] : ""; }
+static int SetText(HfMod* m, uint32_t id, const char* text)
+{
+    (void)m;
+    CHECK((id == 0x1D3A5089u || id == 0x13538021u) && text[0] != 0);
+    snprintf(subtitle[id == 0x13538021u], sizeof subtitle[0], "%s", text);
+    return 0;
+}
 static uintptr_t Base(const char* m, size_t* n) { (void)m; *n = 0; return (uintptr_t)game; }
 static int Shoot(HfMod* m, uint32_t t, const float p[3], const float d[3])
 {
@@ -532,6 +542,11 @@ int main(void)
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
     api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
     api.game_state = GameState;
+    api.set_text = SetText;
+    static void* gui[126], *gui_api[3] = {NULL, NULL, gui};
+    gui[125] = (void*)TextOfId;
+    void** gui_at = gui_api;
+    memcpy(game + 0x3326308, &gui_at, 8);
     *(uint32_t*)(game + 0x4148) = 0x0DEF;
     eagle_rearm.type = HF_STRATAGEM_EAGLE_REARM; eagle_rearm.delivery = 7; eagle_rearm.cooldown = 150.0f; eagle_rearm.uses = 0xFFFFFFFFu;
     *(void**)(game + 0x37CB600 + HF_STRATAGEM_EAGLE_REARM * 8) = &eagle_rearm;
@@ -604,8 +619,10 @@ int main(void)
     uint32_t carried = SLOT_TYPE(0);
     SLOT_TYPE(0) = HF_STRATAGEM_ORBITAL_SMOKE_STRIKE; /* her line has its place then */
     hushed = 0;
+    CHECK(!strcmp(subtitle[0], " ") && !strcmp(subtitle[1], "{0.00->0.01} "));
     Run(1);
     CHECK(hushed == 0);
+    CHECK(!strcmp(subtitle[0], "Launching smokescreen.") && !strcmp(subtitle[1], "{0.00->1.20} Deploying smokescreen."));
     SLOT_TYPE(0) = carried;
     began = now_s;
     waiting = 3;
@@ -710,7 +727,7 @@ int main(void)
     for (int i = 0; i < 25; i++)
     {
         const float* p = landing[before + i].p;
-        CHECK(fabsf(p[0] - 100.0f - 24.0f * column[i % 3]) < 1.6f && fabsf(p[1] - 113.0f - 3.75f * (float)i) < 1.6f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
+        CHECK(fabsf(p[0] - 100.0f - 18.0f * column[i % 3]) < 1.6f && fabsf(p[1] - 113.0f - 3.75f * (float)i) < 1.6f && fabsf(landing[before + i].at_s - began - (10.05f - 0.55f + 0.0625f * (float)i)) < 0.08f);
     }
 
     static const struct { StrikeId strike; int bombs; float row, side, land, step; const char* name; } carpets[] = {

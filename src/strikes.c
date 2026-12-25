@@ -77,7 +77,7 @@ Strike g_strikes[STRIKE_COUNT] = {
                        .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_NAPALM_INCOMING, .incoming_at = -11.0f},
     [STRIKE_BOMBS] = {.title = "Buzzard 200kg Bombing Run", .uses = OTHER_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                       .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
-                      .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 3.75f, .side = 24.0f,
+                      .land = -0.55f, .land_step = 0.0625f, .near = FIRST_AT, .row = 3.75f, .side = 18.0f,
                       .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_BOMBS_INCOMING,
                       .incoming_stop = SOUND_BOMBS_INCOMING_STOP, .incoming_at = -0.55f - 9.0f},
     /* The first case leaves as the launch is heard in the fly-by. */
@@ -449,26 +449,24 @@ void StrikesBlast(HfMod* mod, int strike, const BlastValues* v)
             (double)e->shockwave_radius, d != NULL ? d->standard_damage : -1, d != NULL ? d->durable_damage : -1);
 }
 
-/* Which part of a row names Mission Control's line is not known. These are the vanilla rows' numbers that the SDK does not name and
- * that differ between four orbital strikes, for the log. */
+/* Which part of a row names Mission Control's line is not known. These are the numbers it may be, of every vanilla row: strikes and supplies she
+ * has the same line for should share it. For the log. */
 static void StockRows(HfMod* mod)
 {
-    static const uint32_t types[4] = {HF_STRATAGEM_ORBITAL_SMOKE_STRIKE, HF_STRATAGEM_ORBITAL_GAS_STRIKE, HF_STRATAGEM_ORBITAL_EMS_STRIKE, HF_STRATAGEM_ORBITAL_PRECISION_STRIKE};
     static int done;
     const HfApi* hf = HF_API(mod);
     size_t size = 0;
     uintptr_t game = hf->module_base("game.dll", &size);
-    uint32_t rows[4][ROW_SIZE / 4];
     if (done || game == 0) return;
     done = 1;
-    for (int t = 0; t < 4; t++)
+    hf->log(mod, "rows: type, then +034 +0b8 +0e4 +0e8 +0ec +108 +158 +188");
+    for (uint32_t type = 1; type < 150; type++)
     {
-        uintptr_t row = 0;
-        if (hf->read(game + ROW_LIST + types[t] * 8u, &row, 8) != 0 || row == 0 || hf->read(row, rows[t], ROW_SIZE) != 0 || rows[t][0] != types[t]) return;
+        uint32_t row[ROW_SIZE / 4];
+        uintptr_t at = 0;
+        if (hf->read(game + ROW_LIST + type * 8u, &at, 8) != 0 || at == 0 || hf->read(at, row, ROW_SIZE) != 0 || row[0] != type) continue;
+        hf->log(mod, "row %u: %08x %x %08x %08x %08x %08x %x %x", type, row[0x34 / 4], row[0xB8 / 4], row[0xE4 / 4], row[0xE8 / 4], row[0xEC / 4], row[0x108 / 4], row[0x158 / 4], row[0x188 / 4]);
     }
-    for (uint32_t i = 2; i < ROW_SIZE / 4; i++)
-        if (rows[0][i] != rows[1][i] || rows[0][i] != rows[2][i] || rows[0][i] != rows[3][i])
-            hf->log(mod, "row +0x%03x: smoke %08x, gas %08x, EMS %08x, precision %08x", i * 4, rows[0][i], rows[1][i], rows[2][i], rows[3][i]);
 }
 
 /* The countdown and the time the beacon stays, on the stratagem rows. They appear when a mission loads and are made anew for
