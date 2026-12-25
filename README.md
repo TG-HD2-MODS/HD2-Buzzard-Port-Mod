@@ -1,6 +1,6 @@
 # Buzzard Port (Pre-Release Build 16)
 
-Pre-Release Build 16. Testing: a fix for Build 15's crash as a beacon landed, no destroyer repositioning, the anti-air block and the shared cooldown.
+Pre-Release Build 16. Tested in the game, solo, with the Pursuit Missile Strike.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -115,9 +115,6 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## To-do list
 
 - [ ] Test if hit voiceline is working or if it is just rng
-- [ ] Shared cooldown or something similar that prevents multiple Buzzard stratagems from one person from being used at the same time, in the same way that the Eagle prevents this from happening (in this build, being tested)
-- [ ] Stop the Super Destroyer from repositioning when a Buzzard strike is called on maps like the mega factory (in this build, being tested)
-- [ ] Anti-Air Emplacements block the Buzzard, with an indicator on the stratagem like the Eagle's (in this build, being tested)
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
