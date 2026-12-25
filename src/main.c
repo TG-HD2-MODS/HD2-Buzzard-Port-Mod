@@ -21,6 +21,7 @@ typedef struct Begun { int on; float t, expected, slot, beacon[3]; } Begun; /* e
 static Begun g_begun[STRIKE_COUNT][4];
 static struct { int on; Call call; } g_waiting[8]; /* calls whose countdown is longer than the strike: they begin when that much is left */
 static HfFn_UseListStratagem g_use_list;
+static HfFn_ActivateStratagemBeacon g_activate;
 
 /* Solo, or the lobby's host: the only machine that may fire bombs and set off blasts. */
 int IsHost(HfMod* mod)
@@ -44,6 +45,8 @@ static int EntityPosition(HfMod* mod, uint32_t entity, float out[3])
     }
     return 0;
 }
+
+int PlayerPosition(HfMod* mod, float out[3]) { return EntityPosition(mod, g_body, out) || EntityPosition(mod, g_dropped, out); }
 
 static float Apart(const float a[3], const float b[3]) { return hypotf(a[0] - b[0], a[1] - b[1]); }
 
@@ -173,8 +176,24 @@ static void OnUse(uint64_t unused, uint64_t peer, const uint32_t* use, const flo
         for (uint32_t i = 0; i < STRIKE_COUNT; i++)
             if (g_strikes[i].type != 0 && use[0] == g_strikes[i].type && g_use_count < sizeof g_uses / sizeof g_uses[0])
                 g_uses[g_use_count++] = (Use){i, use[2], {where[0], where[1], where[2]}};
+    /* after an Eagle the game looks whether Eagle Rearm is due: not for these */
+    const int turned = use != NULL && StrikeAsOrbital(g_mod, use[0]);
     g_use_list(unused, peer, use, where, flag);
+    if (turned) StrikeAsEagle(g_mod, use[0]);
 }
+
+/* The end of a countdown, where the game sends what was called: a jet, if it were an Eagle's. */
+static uint64_t OnActivate(void* manager, int32_t element, uint32_t thrower, const float* position, void* record, uint32_t type, uint64_t s7, uint64_t s8,
+                           uint64_t s9, uint64_t s10)
+{
+    const int turned = StrikeAsOrbital(g_mod, type);
+    const uint64_t r = g_activate(manager, element, thrower, position, record, type, s7, s8, s9, s10);
+    if (turned) StrikeAsEagle(g_mod, type);
+    return r;
+}
+
+/* The hooks go in once the game's code is ready. With either one missing the strikes must stay orbitals. */
+int CallsSeen(void) { return g_use_list != NULL && g_activate != NULL; }
 
 /* A beacon's countdown is over: its strike began long before, unless that was missed. Only the thrower's own machine hears. */
 static void OnStratagem(HfMod* mod, const HfStratagemEvent* e, void* user)
@@ -248,12 +267,19 @@ static void OnMissionEnd(HfMod* mod, const HfStateEvent* e, void* user)
     MissilesClear(mod);
     BomberClear(mod);
     RearmClear();
+    AntiAirClear();
     VoiceClear();
     g_body = g_dropped = 0;
     g_use_count = 0;
     memset(g_begun, 0, sizeof g_begun);
     memset(g_waiting, 0, sizeof g_waiting);
     g_stretch = 1.0f;
+}
+
+static void OnGame(HfMod* mod, HfEvent event, void* user)
+{
+    (void)event; (void)user;
+    AntiAirHook(mod);
 }
 
 static void OnRows(HfMod* mod, HfEvent event, void* user)
@@ -275,6 +301,7 @@ static void Tick(HfMod* mod, float dt, void* user)
     MissilesTick(mod, dt);
     BomberTick(mod, dt);
     RearmTick(mod, dt);
+    AntiAirTick(mod, dt);
     VoiceTick(mod, dt);
 }
 
@@ -290,6 +317,9 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     VoiceRead(hf, mod);
     g_mod = mod;
     if (hf_hook_UseListStratagem(mod, OnUse, &g_use_list, 0) != 0) hf->log(mod, "the start of a call is not seen (%s): strikes come late", hf->last_log(mod));
+    if (hf_hook_ActivateStratagemBeacon(mod, OnActivate, &g_activate, 0) != 0) hf->log(mod, "the strikes stay orbitals: %s", hf->last_log(mod));
+    SharedCooldownHook(mod);
+    hf_on_game_loaded(mod, OnGame, NULL);
     hf_on_projectiles_ready(mod, OnRows, NULL);
     hf_on_stratagem(mod, OnStratagem, NULL, 0);
     hf_on_explosion(mod, OnExplosion, NULL, 0);

@@ -14,25 +14,14 @@
 /* PlayerHistory: a record for each player, its slots inside (game build 25480438). */
 #define RECORD_SIZE 0x1690u
 #define SLOTS_AT 0x1C0u
-#define SLOT_SIZE 0x30u
 #define SLOT_COUNT_AT 0x7C0u
-#define SLOTS_MAX 32u
 #define DELIVERY_REARM 7u
 #define CALLED_AFTER 10000000ull /* microseconds: a shorter cooldown on the Rearm's slot is not its own */
-
-typedef struct Slot
-{
-    uint32_t type, uses;
-    uint8_t unknown_08[0x10];
-    uint64_t cooldown_end; /* microseconds, on the game's clock */
-    uint64_t arrival;      /* when the last call arrives, which the cooldown is counted from */
-    uint8_t unknown_28[0x8];
-} Slot;
-_Static_assert(sizeof(Slot) == SLOT_SIZE && offsetof(Slot, cooldown_end) == 0x18, "a slot's layout");
 
 static uint32_t g_type;
 static uint64_t g_end;  /* when the rearm under way is over; 0: none */
 static uint64_t g_seen; /* the cooldown the Rearm's slot was last known to have */
+static int g_told;      /* the slots were logged */
 static int g_landed;    /* aboard the ship the slots can be short of uses too, with nothing to rearm */
 static float g_empty;   /* seconds every strike has been out of uses */
 
@@ -40,7 +29,7 @@ void RearmClear(void)
 {
     g_end = g_seen = 0;
     g_empty = 0.0f;
-    g_landed = 0;
+    g_landed = g_told = 0;
 }
 
 void RearmLanded(void) { g_landed = 1; }
@@ -110,7 +99,7 @@ static uint8_t* LocalRecord(HfMod* mod)
 static Slot* Slots(uint8_t* record) { return (Slot*)(record + SLOTS_AT); }
 static uint32_t* SlotCount(uint8_t* record) { return (uint32_t*)(record + SLOT_COUNT_AT); }
 
-static const Strike* StrikeOf(uint32_t type)
+const Strike* StrikeOf(uint32_t type)
 {
     for (int i = 0; i < STRIKE_COUNT; i++) if (type != 0 && g_strikes[i].type == type) return &g_strikes[i];
     return NULL;
@@ -137,6 +126,40 @@ int SmokeCarried(HfMod* mod)
             if (Slots(record)[k].type == HF_STRATAGEM_ORBITAL_SMOKE_STRIKE || Slots(record)[k].type == HF_STRATAGEM_EAGLE_SMOKE_STRIKE) return 1;
     }
     return 0;
+}
+
+/* The strikes of one player share their cooldown, as the Eagles do: where the game starts a used one's, it gives the player's other Eagles the
+ * same end, and this does it for the Buzzard's. The game keeps more than one history, and calls this for each. */
+static HfFn_StartStratagemCooldown g_start_cooldown;
+static struct { uint32_t type, others; uint64_t end; } g_shared; /* for the log, which the tick writes */
+static void OnCooldown(void* history, uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown)
+{
+    g_start_cooldown(history, peer, slot, stamp, cooldown);
+    if (history == NULL) return;
+    for (uint32_t i = 0; i < ((HfPlayerHistory*)history)->count && i < 32; i++)
+    {
+        uint8_t* record = (uint8_t*)history + (size_t)i * RECORD_SIZE;
+        const uint32_t count = *SlotCount(record);
+        Slot* slots = Slots(record);
+        if (*(uint64_t*)record != peer) continue;
+        if (count > SLOTS_MAX || slot >= count || StrikeOf(slots[slot].type) == NULL) return;
+        g_shared.type = slots[slot].type;
+        g_shared.end = slots[slot].cooldown_end;
+        g_shared.others = 0;
+        for (uint32_t k = 0; k < count; k++)
+        {
+            if (k == slot || StrikeOf(slots[k].type) == NULL) continue;
+            slots[k].cooldown_end = slots[slot].cooldown_end;
+            g_shared.others++;
+        }
+        return;
+    }
+}
+
+void SharedCooldownHook(HfMod* mod)
+{
+    if (hf_hook_StartStratagemCooldown(mod, OnCooldown, &g_start_cooldown, 0) != 0)
+        HF_API(mod)->log(mod, "the strikes do not share a cooldown: %s", HF_API(mod)->last_log(mod));
 }
 
 /* The game adds a cooldown to the time the call arrives, so the slot holds that time, with whatever a mission does to it. */
@@ -195,6 +218,14 @@ void RearmTick(HfMod* mod, float dt)
         lacking += slots[i].uses < s->uses;
     }
     if (strikes == 0) return;
+    if (!g_told) /* the ship's Eagle upgrades may count for them now that they are of that kind */
+        for (uint32_t i = 0; i < count; i++)
+            if (StrikeOf(slots[i].type) != NULL) HF_API(mod)->log(mod, "%s: %u uses, %u as this mod has it", StrikeOf(slots[i].type)->title, slots[i].uses, StrikeOf(slots[i].type)->uses);
+    g_told = 1;
+    if (g_shared.type != 0)
+        HF_API(mod)->log(mod, "%s: its cooldown is over in %.1f s, and that of %u other strike(s) with it", StrikeOf(g_shared.type)->title,
+                         ((double)g_shared.end - (double)now) / 1e6, g_shared.others);
+    g_shared.type = 0;
     if (g_end != 0 && now >= g_end)
     {
         for (uint32_t i = 0; i < count; i++)

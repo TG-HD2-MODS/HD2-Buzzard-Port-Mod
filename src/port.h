@@ -4,7 +4,8 @@
  *   arc.c      where a bomb lands, worked out from its row's numbers (no game calls: tests/ runs it alone)
  *   bomber.c   the aircraft, and the bombs and missiles as they are seen
  *   missiles.c the pursuit missiles' steering
- *   rearm.c    Buzzard Rearm
+ *   rearm.c    Buzzard Rearm, and the cooldown one player's strikes share
+ *   antiair.c  Anti-Air Emplacements that keep the strikes from being called
  *   voice.c    the pilot on the radio: his lines, read from the live game (voicebank.c), and when he says them
  *   settings.c what a player can change in the HellForge editor, where it is kept, and whose counts in co-op */
 #pragma once
@@ -15,7 +16,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_BUILD 14
+#define PORT_BUILD 15
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -106,6 +107,8 @@ void StrikesTick(HfMod* mod, float dt);
 void StrikesStart(HfMod* mod, const Call* call);
 void StrikesExplosion(HfMod* mod, const HfExplosionEvent* e);
 void StrikesClear(void);
+int StrikeAsOrbital(HfMod* mod, uint32_t type); /* its row is an orbital's again, for as long as a call to the game takes. 1: it was an Eagle's, so StrikeAsEagle is due */
+void StrikeAsEagle(HfMod* mod, uint32_t type);
 void BombFall(const Call* call, int n, Fall* out);
 void FlightAt(const Call* call, float clock, Flight* out);
 Strafe StrafeOf(const Call* call);
@@ -130,6 +133,19 @@ void MissilesTick(HfMod* mod, float dt);
 void MissilesClear(HfMod* mod);
 
 /* rearm.c */
+/* A stratagem a player has with them, in their record of the PlayerHistory (game build 25480438). */
+#define SLOTS_MAX 32u
+typedef struct Slot
+{
+    uint32_t type, uses;
+    uint8_t unknown_08[0x10];
+    uint64_t cooldown_end; /* microseconds, on the game's clock */
+    uint64_t arrival;      /* when the last call arrives, which the cooldown is counted from */
+    uint8_t unknown_28[0x8];
+} Slot;
+_Static_assert(sizeof(Slot) == 0x30 && offsetof(Slot, cooldown_end) == 0x18, "a slot's layout");
+const Strike* StrikeOf(uint32_t type); /* NULL: the stratagem is not one of the strikes */
+void SharedCooldownHook(HfMod* mod);
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading);
 void RearmTick(HfMod* mod, float dt);
 int RearmThrown(HfMod* mod, uint32_t type); /* 1: it was the Rearm */
@@ -137,8 +153,13 @@ float SlotArrival(HfMod* mod, uint32_t type); /* seconds until the call last mad
 void RearmClear(void);
 void RearmLanded(void); /* the mission has begun for this player */
 
-int RearmStrikes(HfMod* mod);
-int SmokeCarried(HfMod* mod); /* how many Buzzard strikes this player has with them */
+int RearmStrikes(HfMod* mod); /* how many Buzzard strikes this player has with them */
+int SmokeCarried(HfMod* mod);
+
+/* antiair.c */
+void AntiAirHook(HfMod* mod);
+void AntiAirTick(HfMod* mod, float dt);
+void AntiAirClear(void);
 
 /* voice.c */
 void VoiceRead(const HfApi* hf, HfMod* mod);
@@ -158,3 +179,5 @@ int SettingsSound(const Call* call);
 
 /* main.c */
 int IsHost(HfMod* mod);
+int CallsSeen(void);
+int PlayerPosition(HfMod* mod, float out[3]); /* 0: not known */

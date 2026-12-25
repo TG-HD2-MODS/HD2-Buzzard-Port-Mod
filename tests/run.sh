@@ -5,10 +5,11 @@ set -e
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 flags="-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Werror -Isrc -I$1 -D__declspec(x)="
-for upgrades in "" -DSHIP_UPGRADES=1 -DNO_VOICES; do
+for upgrades in "" -DSHIP_UPGRADES=1 -DNO_VOICES -DNO_ACTIVATE; do
     gcc -g -fsanitize=address,undefined $flags $upgrades tests/host_test.c src/*.c -lm -o "$out/host"
     rm -rf "$out/data" && mkdir "$out/data"
     if [ "$upgrades" = -DNO_VOICES ]; then export NO_VOICE=1; else unset NO_VOICE; fi
+    if [ "$upgrades" = -DNO_ACTIVATE ]; then export NO_ACTIVATE=1; else unset NO_ACTIVATE; fi
     LOCALAPPDATA="$out/data" ASAN_OPTIONS=detect_leaks=0 "$out/host" > "$out/log" || { cat "$out/log"; exit 1; }
     tail -1 "$out/log"
 done

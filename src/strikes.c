@@ -449,27 +449,63 @@ void StrikesBlast(HfMod* mod, int strike, const BlastValues* v)
             (double)e->shockwave_radius, d != NULL ? d->standard_damage : -1, d != NULL ? d->durable_damage : -1);
 }
 
-/* Which part of a row names Mission Control's line is not known. These are the numbers it may be, of every vanilla row: strikes and supplies she
- * has the same line for should share it. For the log. */
-static void StockRows(HfMod* mod)
+/* How a stratagem arrives, by the Eagle Airstrike's row. An orbital makes the Super Destroyer take up its position first, and anti-air leaves it
+ * alone; an Eagle comes at once and is blocked. So the strikes are of the Eagles' kind for all but the two calls that would do an
+ * Eagle's work for them: sending the jet, and using up Eagle Rearm (main.c). */
+typedef struct Kind { uint32_t delivery, origin; } Kind;
+static Kind g_eagle, g_orbital; /* the orbital: as the row was copied */
+static int g_kinds;             /* 1: both are known. -1: no Eagle's row was found, so they stay orbitals */
+#define ROW_LINE 0xE4           /* what Mission Control says as it is called: the Eagles have 0 */
+
+static void EagleKind(HfMod* mod, const HfStratagemSettings* mine)
 {
-    static int done;
     const HfApi* hf = HF_API(mod);
     size_t size = 0;
-    uintptr_t game = hf->module_base("game.dll", &size);
-    if (done || game == 0) return;
-    done = 1;
-    hf->log(mod, "rows: type, then +034 +0b8 +0e4 +0e8 +0ec +108 +158 +188");
-    for (uint32_t type = 1; type < 150; type++)
+    const uintptr_t game = hf->module_base("game.dll", &size);
+    uintptr_t at = 0;
+    HfStratagemSettings eagle = {0};
+    if (game == 0 || hf->read(game + ROW_LIST + HF_STRATAGEM_EAGLE_AIRSTRIKE * 8u, &at, 8) != 0 || at == 0 || hf->read(at, &eagle, sizeof eagle) != 0
+        || eagle.type != HF_STRATAGEM_EAGLE_AIRSTRIKE || eagle.delivery != 0 || eagle.linked_type != HF_STRATAGEM_EAGLE_REARM || mine->delivery != 1)
     {
-        uint32_t row[ROW_SIZE / 4];
-        uintptr_t at = 0;
-        if (hf->read(game + ROW_LIST + type * 8u, &at, 8) != 0 || at == 0 || hf->read(at, row, ROW_SIZE) != 0 || row[0] != type) continue;
-        hf->log(mod, "row %u: %08x %x %08x %08x %08x %08x %x %x", type, row[0x34 / 4], row[0xB8 / 4], row[0xE4 / 4], row[0xE8 / 4], row[0xEC / 4], row[0x108 / 4], row[0x158 / 4], row[0x188 / 4]);
+        g_kinds = -1;
+        hf->log(mod, "the Eagle's row was not found (type %u, kind %u; a strike's kind %u): the strikes come as orbitals", eagle.type, eagle.delivery, mine->delivery);
+        return;
     }
+    g_kinds = 1;
+    g_eagle = (Kind){eagle.delivery, eagle.origin_type};
+    g_orbital = (Kind){mine->delivery, mine->origin_type};
+    hf->log(mod, "the strikes are of the Eagles' kind: %u from %u, in place of %u from %u", g_eagle.delivery, g_eagle.origin, g_orbital.delivery, g_orbital.origin);
 }
 
-/* The countdown and the time the beacon stays, on the stratagem rows. They appear when a mission loads and are made anew for
+static volatile int g_held; /* a call to the game that must see orbitals is under way */
+
+static HfStratagemSettings* KindRow(HfMod* mod, uint32_t type)
+{
+    return g_kinds == 1 && StrikeOf(type) != NULL ? (HfStratagemSettings*)HF_API(mod)->stratagem_row(type) : NULL;
+}
+
+int StrikeAsOrbital(HfMod* mod, uint32_t type)
+{
+    HfStratagemSettings* row = KindRow(mod, type);
+    if (row == NULL || row->delivery != g_eagle.delivery) return 0;
+    g_held = 1;
+    row->delivery = g_orbital.delivery;
+    row->origin_type = g_orbital.origin;
+    return 1;
+}
+
+void StrikeAsEagle(HfMod* mod, uint32_t type)
+{
+    HfStratagemSettings* row = KindRow(mod, type);
+    if (row != NULL)
+    {
+        row->delivery = g_eagle.delivery;
+        row->origin_type = g_eagle.origin;
+    }
+    g_held = 0;
+}
+
+/* The countdown, the time the beacon stays and how it arrives, on the stratagem rows. They appear when a mission loads and are made anew for
  * each, so this looks every tick. */
 static void BeaconRows(HfMod* mod)
 {
@@ -478,11 +514,20 @@ static void BeaconRows(HfMod* mod)
     {
         const Strike* s = &g_strikes[i];
         HfStratagemSettings* row = s->type != 0 ? (HfStratagemSettings*)hf->stratagem_row(s->type) : NULL;
-        if (row == NULL || row->call_in_time == s->call_in) continue;
+        if (row == NULL) continue;
+        if (g_kinds == 0 && CallsSeen()) EagleKind(mod, row);
+        if (g_kinds == 1 && !g_held && row->delivery != g_eagle.delivery)
+        {
+            uint32_t line;
+            memcpy(&line, (uint8_t*)row + ROW_LINE, sizeof line);
+            if (i == 0) hf->log(mod, "%s: kind %u from %u, line %08x", s->title, row->delivery, row->origin_type, line);
+            memset((uint8_t*)row + ROW_LINE, 0, sizeof line);
+            StrikeAsEagle(mod, s->type);
+        }
+        if (row->call_in_time == s->call_in) continue;
         hf->log(mod, "%s: beacon %.1f s and %.1f s after it, now %.1f s", s->title, (double)row->call_in_time, (double)row->linger, (double)s->call_in);
         row->call_in_time = s->call_in;
         row->linger = s->linger;
-        if (i == 0) StockRows(mod);
     }
 }
 

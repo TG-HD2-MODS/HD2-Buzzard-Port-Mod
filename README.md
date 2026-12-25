@@ -1,6 +1,6 @@
-# Buzzard Port (Pre-Release Build 14)
+# Buzzard Port (Pre-Release Build 15)
 
-Pre-Release Build 14. Tested in the game, solo.
+Pre-Release Build 15. Testing: no destroyer repositioning, the anti-air block and the shared cooldown.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -52,6 +52,12 @@ cooldown of 22.5 s and a rearm of 240 s.
 - **Gas Barrage:** 12 gas bombs over the same ground. Each leaves the Eagle Gas Airstrike's cloud.
 - **500kg Bombing Run:** 6 bombs in three columns 27 m apart, from the beacon to 71 m past it. Each hits for 2,000, sticks in the ground and goes off 0.8 seconds later with the Eagle 500kg's blast. The first goes off as the countdown ends.
 - **Buzzard Rearm:** gives every strike its uses back. It begins by itself when all of them are used up.
+
+They are called as the Eagle's are:
+
+- **No repositioning:** the Super Destroyer does not have to take up its position first, on any map.
+- **Anti-air blocks them:** while a working Anti-Air Emplacement has you in its range, 150 m, the strikes can't be called, and the stratagem shows it. Destroy it or call from outside its range. It does not shoot the Buzzard down.
+- **One at a time:** using a strike puts your other Buzzard strikes on the same cooldown.
 
 ## The pilot
 
@@ -109,10 +115,12 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## To-do list
 
 - [ ] Test if hit voiceline is working or if it is just rng
-- [ ] Shared cooldown or something similar that prevents multiple Buzzard stratagems from one person from being used at the same time, in the same way that the Eagle prevents this from happening
+- [ ] Shared cooldown or something similar that prevents multiple Buzzard stratagems from one person from being used at the same time, in the same way that the Eagle prevents this from happening (in this build, being tested)
+- [ ] Stop the Super Destroyer from repositioning when a Buzzard strike is called on maps like the mega factory (in this build, being tested)
+- [ ] Anti-Air Emplacements block the Buzzard, with an indicator on the stratagem like the Eagle's (in this build, being tested)
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
-strike, the pilot's lines from a voice archive of its own making, the rearm, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
+strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, anti-air, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
