@@ -7,7 +7,9 @@
  *   rearm.c    Buzzard Rearm, and the cooldown one player's strikes share
  *   antiair.c  what the stratagem list shows near an Anti-Air Emplacement, for the log
  *   voice.c    the pilot on the radio: his lines, read from the live game (voicebank.c), and when he says them
- *   settings.c what a player can change in the HellForge editor, where it is kept, and whose counts in co-op */
+ *   settings.c what a player can change, where it is kept, and whose counts in co-op
+ *   panel.c    the screen it is changed on (F7)
+ *   older.c    what HellForge 0.5.0 does not have: hooks by address, the entities near a point, effects, the game's texts */
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -15,8 +17,9 @@
 #include <string.h>
 #include "hellforge_mod.h"
 #include "assets.h"
+#include "older.h"
 
-#define PORT_VERSION "1.0"
+#define PORT_VERSION "Pre-Release Build 1"
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -147,7 +150,7 @@ typedef struct Slot
 } Slot;
 _Static_assert(sizeof(Slot) == 0x30 && offsetof(Slot, cooldown_end) == 0x18, "a slot's layout");
 const Strike* StrikeOf(uint32_t type); /* NULL: the stratagem is not one of the strikes */
-void SharedCooldownHook(HfMod* mod);
+void SharedCooldownHook(void);
 uint32_t SlotTypes(HfMod* mod, uint32_t* out, uint32_t most); /* what this player has with them, in the list's order */
 void RearmAdd(const HfApi* hf, HfMod* mod, uint32_t heading);
 void RearmTick(HfMod* mod, float dt);
@@ -160,7 +163,7 @@ int RearmStrikes(HfMod* mod); /* how many Buzzard strikes this player has with t
 int SmokeCarried(HfMod* mod);
 
 /* antiair.c */
-void AntiAirHook(HfMod* mod);
+void AntiAirHook(void);
 void AntiAirTick(HfMod* mod, float dt);
 void AntiAirClear(void);
 

@@ -1,31 +1,20 @@
-/* What a player can change in the HellForge editor (F8), on a strike's own page: the strafing run's length and duration, and
- * each strike's explosion. The values are kept between games in a file of this mod's own, outside the mod's folder: a file in
+/* What a player can change on the mod's own screen (F7, panel.c; HellForge 0.5.0's editor takes no fields from mods): the strafing run's
+ * length and duration, and each strike's explosion. The values are kept between games in a file of this mod's own, outside the mod's folder: a file in
  * there would count as a different mod in co-op. A strafing run's values are its thrower's and go with the call. The
  * explosions are the host's, in the mod's shared table. */
+#include <stdatomic.h>
 #include <stdlib.h>
 #include "port.h"
+#include "settings.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
-#define FIELDS 4
 #define LOOK_EVERY 0.25f /* seconds */
 
-typedef struct Field { const char *key, *title, *unit; float least, most, step, base, value; } Field;
-typedef struct Group
-{
-    int strike; /* whose page it is on */
-    const char *key, *title;
-    int count, blast; /* blast: an explosion's, else the strafing run's */
-    Field f[FIELDS];
-    uint64_t generation, revision; /* 0: not in the editor */
-    int report;                    /* the editor is to be told what is in use */
-    float used[FIELDS];
-    int written, shared;
-} Group;
-
-static Group g_groups[1 + STRIKE_COUNT];
-static int g_count, g_rows;
+Group g_groups[GROUPS_MAX];
+int g_group_count;
+static int g_rows;
 
 /* ---- the file ------------------------------------------------------------------------------------------------ */
 #ifdef _WIN32
@@ -45,12 +34,6 @@ static int Path(PathChar* out, const PathChar* file) /* never logged: it holds t
 #define FILE_NEW L"settings.new"
 #define Open(path, how) _wfopen(path, L##how)
 #define Replace(from, to) (MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING) != 0)
-static const HfApi* ProviderApi(void)
-{
-    HMODULE loader = GetModuleHandleW(L"hellforge_modloader.dll");
-    HfProviderApiExport get = loader != NULL ? (HfProviderApiExport)(void*)GetProcAddress(loader, HF_PROVIDER_API_EXPORT) : NULL;
-    return get != NULL ? get() : NULL;
-}
 #else /* the tests */
 typedef char PathChar;
 #define PATH_SIZE 400
@@ -63,8 +46,6 @@ static int Path(PathChar* out, const PathChar* file)
 #define FILE_NEW "settings.new"
 #define Open(path, how) fopen(path, how)
 #define Replace(from, to) (rename(from, to) == 0)
-extern const HfApi* hellforge_provider_api_v2(void);
-static const HfApi* ProviderApi(void) { return hellforge_provider_api_v2(); }
 #endif
 
 static int Within(const Field* f, float v) { return v >= f->least && v <= f->most; } /* false for a NaN */
@@ -93,7 +74,7 @@ static void Load(HfMod* mod)
         char* is = strchr(line, '=');
         if (is == NULL) continue;
         *is = 0;
-        for (int i = 0; i < g_count; i++)
+        for (int i = 0; i < g_group_count; i++)
             for (int k = 0; k < g_groups[i].count; k++)
             {
                 Field* f = &g_groups[i].f[k];
@@ -105,7 +86,7 @@ static void Load(HfMod* mod)
             }
     }
     fclose(file);
-    for (int i = 0; i < g_count; i++)
+    for (int i = 0; i < g_group_count; i++)
     {
         Group* g = &g_groups[i];
         float v[FIELDS] = {0};
@@ -122,7 +103,7 @@ static int Save(void)
     FILE* file = Path(path, FILE_NAME) && Path(fresh, FILE_NEW) ? Open(fresh, "w") : NULL;
     if (file == NULL) return 0;
     int ok = 1;
-    for (int i = 0; i < g_count; i++)
+    for (int i = 0; i < g_group_count; i++)
         for (int k = 0; k < g_groups[i].count; k++)
         {
             const Field* f = &g_groups[i].f[k];
@@ -131,90 +112,57 @@ static int Save(void)
     return fclose(file) == 0 && ok && Replace(fresh, path);
 }
 
-/* ---- the editor ---------------------------------------------------------------------------------------------- */
-static HfProviderValue Value(float v) { return (HfProviderValue){.type = HF_PROVIDER_F64, .flags = HF_PROVIDER_PRESENT, .data.f64 = round((double)v * 1000.0) / 1000.0}; }
+/* ---- changes ------------------------------------------------------------------------------------------------- */
+/* The screen asks from the drawing thread and the tick answers: g_asked says whose turn it is. */
+static SettingsAsk g_ask;
+static atomic_int g_asked; /* 0: nobody's, 1: the tick's, 2: the answer is there */
 
-/* APPLY was pressed: all of the group's changes are taken, or none. */
-static int Apply(HfMod* mod, const HfProviderBatch* batch, HfProviderResult* result, void* user)
+int SettingsAskNow(const SettingsAsk* ask)
 {
-    Group* g = user;
-    float v[FIELDS] = {0};
-    for (int k = 0; k < g->count; k++) v[k] = g->f[k].value;
-    for (uint32_t i = 0; i < batch->count; i++)
-    {
-        const HfProviderEdit* e = &batch->edits[i];
-        int k = 0;
-        while (k < g->count && strcmp(g->f[k].key, e->key)) k++;
-        if (k == g->count || e->value.type != HF_PROVIDER_F64 || e->value.flags != HF_PROVIDER_PRESENT || !Within(&g->f[k], (float)e->value.data.f64))
-        {
-            snprintf(result->reason, sizeof result->reason, "out of range");
-            return 0;
-        }
-        v[k] = (float)e->value.data.f64;
-    }
-    if (!Fits(g, v))
-    {
-        snprintf(result->reason, sizeof result->reason, "the full damage radius cannot be larger than the outer radius");
-        return 0;
-    }
-    for (int k = 0; k < g->count; k++) g->f[k].value = v[k];
-    g->revision = batch->revision + 1;
-    g->shared = 0;
-    g->report = g->blast; /* a strafing run's are in use from the next call on */
-    result->effect = g->blast ? HF_PROVIDER_EFFECT_NOW : HF_PROVIDER_EFFECT_NEXT_USE;
-    result->persistence = Save() ? HF_PROVIDER_PERSIST_SAVED : HF_PROVIDER_PERSIST_FAILED;
-    HF_API(mod)->log(mod, "%s: %s set to %g %g %g %g%s", g_strikes[g->strike].title, g->title, (double)v[0], (double)v[1], (double)v[2], (double)v[3],
-                     result->persistence == HF_PROVIDER_PERSIST_SAVED ? "" : ", but not saved");
+    if (atomic_load(&g_asked) != 0) return 0;
+    g_ask = *ask;
+    atomic_store(&g_asked, 1);
     return 1;
 }
 
-static void Report(HfMod* mod, Group* g)
+int SettingsAnswer(SettingsAsk* out)
 {
-    HfProviderEdit now[FIELDS];
-    memset(now, 0, sizeof now);
-    for (int k = 0; k < g->count; k++)
-    {
-        snprintf(now[k].key, sizeof now[k].key, "%s", g->f[k].key);
-        now[k].value = Value(g->used[k]);
-    }
-    if (g->generation == 0 || HF_API(mod)->provider_report(mod, g->generation, g->revision, (uint32_t)g->count, now)) g->report = 0;
+    if (atomic_load(&g_asked) != 2) return 0;
+    *out = g_ask;
+    atomic_store(&g_asked, 0);
+    return 1;
 }
 
-static void Register(const HfApi* hf, HfMod* mod, Group* g)
+const char* SettingsWrong(const Group* g, const float v[FIELDS])
 {
-    HfProviderField fields[FIELDS];
-    HfProviderDef def;
-    memset(fields, 0, sizeof fields);
-    memset(&def, 0, sizeof def);
-    for (int k = 0; k < g->count; k++)
+    for (int k = 0; k < g->count; k++) if (!Within(&g->f[k], v[k])) return "out of range";
+    return Fits(g, v) ? NULL : "the full damage radius cannot be larger than the outer radius";
+}
+
+/* APPLY was pressed: all of the changes are taken, or none. */
+static void Apply(HfMod* mod)
+{
+    for (int i = 0; i < g_group_count; i++)
     {
-        const Field* f = &g->f[k];
-        HfProviderField* out = &fields[k];
-        out->size = sizeof *out;
-        out->type = HF_PROVIDER_F64;
-        out->flags = HF_PROVIDER_EDITABLE | HF_PROVIDER_BOUNDED;
-        snprintf(out->key, sizeof out->key, "%s", f->key);
-        snprintf(out->title, sizeof out->title, "%s", f->title);
-        snprintf(out->unit, sizeof out->unit, "%s", f->unit);
-        out->minimum = Value(f->least);
-        out->maximum = Value(f->most);
-        out->step = Value(f->step);
-        out->default_value = Value(f->base);
-        out->configured = Value(f->value);
+        const char* wrong = g_ask.changed[i] ? SettingsWrong(&g_groups[i], g_ask.v[i]) : NULL;
+        if (wrong == NULL) continue;
+        g_ask.taken = 0;
+        snprintf(g_ask.answer, sizeof g_ask.answer, "%s: %s", g_strikes[g_groups[i].strike].title, wrong);
+        return;
     }
-    def.size = sizeof def;
-    def.field_count = (uint32_t)g->count;
-    snprintf(def.key, sizeof def.key, "%s", g->key);
-    snprintf(def.title, sizeof def.title, "%s", g->title);
-    def.fields = fields;
-    def.apply = Apply;
-    def.user = g;
-    def.target_kind = HF_PROVIDER_TARGET_EDITOR_PAGE;
-    snprintf(def.target_category, sizeof def.target_category, "offensive");
-    snprintf(def.target_page, sizeof def.target_page, "mod/%s", g_strikes[g->strike].name);
-    g->revision = 1;
-    g->generation = hf->provider_register(mod, &def);
-    if (g->generation == 0) hf->log(mod, "%s: %s is not in the editor: %s", g_strikes[g->strike].title, g->title, hf->last_log(mod));
+    for (int i = 0; i < g_group_count; i++)
+    {
+        Group* g = &g_groups[i];
+        const float* v = g_ask.v[i];
+        if (!g_ask.changed[i]) continue;
+        for (int k = 0; k < g->count; k++) g->f[k].value = v[k];
+        g->shared = 0;
+        HF_API(mod)->log(mod, "%s: %s set to %g %g %g %g", g_strikes[g->strike].title, g->title, (double)v[0], (double)v[1], (double)v[2], (double)v[3]);
+    }
+    g_ask.taken = 1;
+    const int saved = Save();
+    snprintf(g_ask.answer, sizeof g_ask.answer, saved ? "Applied and saved." : "Applied, but it could not be saved for your next game.");
+    if (!saved) HF_API(mod)->log(mod, "settings: not saved");
 }
 
 /* ---- the values ---------------------------------------------------------------------------------------------- */
@@ -227,7 +175,7 @@ static void AddField(Group* g, const char* key, const char* title, const char* u
 void SettingsAdd(const HfApi* hf, HfMod* mod)
 {
     static const char* const keys[STRIKE_COUNT] = {"mini_nuke_blast", "napalm_blast", "200kg_blast", "missile_blast", "round_blast", "smoke_blast", "gas_blast", "500kg_blast"};
-    Group* run = &g_groups[g_count++];
+    Group* run = &g_groups[g_group_count++];
     *run = (Group){.strike = STRIKE_STRAFE, .key = "strafing_run", .title = "Strafing run"};
     AddField(run, "length", "Length", "m", STRAFE_LENGTH_LEAST, STRAFE_LENGTH_MOST, 5.0f, STRAFE_LENGTH);
     AddField(run, "duration", "Attack duration", "s", STRAFE_SECONDS_LEAST, STRAFE_SECONDS_MOST, 0.1f, STRAFE_SECONDS);
@@ -235,7 +183,7 @@ void SettingsAdd(const HfApi* hf, HfMod* mod)
     {
         BlastValues b;
         if (!StrikesBlastBase(i, &b)) continue;
-        Group* g = &g_groups[g_count++];
+        Group* g = &g_groups[g_group_count++];
         *g = (Group){.strike = i, .key = keys[i], .title = i == STRIKE_STRAFE ? "Round burst" : "Explosion", .blast = 1};
         if (b.percent) AddField(g, "damage", "Damage, of the Eagle's", "%", 0.0f, 1000.0f, 5.0f, b.damage);
         else if (b.damage >= 0.0f) AddField(g, "damage", "Damage", "", 0.0f, 100000.0f, 10.0f, b.damage);
@@ -244,19 +192,14 @@ void SettingsAdd(const HfApi* hf, HfMod* mod)
         AddField(g, "shockwave_radius", "Shockwave radius", "m", 0.0f, 150.0f, 0.5f, b.shockwave);
     }
     Load(mod);
-    if (hf->size < offsetof(HfApi, provider_report) + sizeof hf->provider_report || ProviderApi() != hf)
-    {
-        hf->log(mod, "settings: this HellForge's editor takes no fields from mods");
-        return;
-    }
-    for (int i = 0; i < g_count; i++) if (g_strikes[g_groups[i].strike].type != 0) Register(hf, mod, &g_groups[i]);
+    PanelAdd(hf, mod);
 }
 
 /* The explosions' rows are there, with the mod's own numbers in them. */
 void SettingsRows(void)
 {
     g_rows = 1;
-    for (int i = 0; i < g_count; i++) g_groups[i].written = 0;
+    for (int i = 0; i < g_group_count; i++) g_groups[i].written = 0;
 }
 
 /* This player's strafing run, for a call about to go out. */
@@ -267,7 +210,6 @@ void SettingsCall(Call* call)
     if (call->strike != STRIKE_STRAFE) return;
     call->length = g->used[0] = g->f[0].value;
     call->duration = g->used[1] = g->f[1].value;
-    g->report = 1;
 }
 
 /* Whether a call from another player holds a run that can be flown. */
@@ -292,13 +234,19 @@ void SettingsTick(HfMod* mod, float dt)
     static float wait;
     static uint32_t version;
     const HfApi* hf = HF_API(mod);
+    if (atomic_load(&g_asked) == 1)
+    {
+        Apply(mod);
+        atomic_store(&g_asked, 2);
+        wait = 0.0f;
+    }
     if ((wait -= dt) > 0.0f) return;
     wait = LOOK_EVERY;
     HfSession s = {sizeof s};
     hf->session(mod, &s);
     int changed = s.version != version;
     version = s.version;
-    for (int i = 0; i < g_count; i++)
+    for (int i = 0; i < g_group_count; i++)
     {
         Group* g = &g_groups[i];
         float v[FIELDS] = {0};
@@ -322,9 +270,8 @@ void SettingsTick(HfMod* mod, float dt)
                 b.shockwave = v[k + 2];
                 StrikesBlast(mod, g->strike, &b);
                 memcpy(g->used, v, sizeof v);
-                g->written = g->report = 1;
+                g->written = 1;
             }
         }
-        if (g->report) Report(mod, g);
     }
 }

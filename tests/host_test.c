@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include "port.h"
+#include "settings.h"
 
 int hellforge_mod_init(const HfApi* hf, HfMod* mod);
 
@@ -35,7 +36,7 @@ static HfFn_StartStratagemCooldown start_cooldown;
 static HfFn_UpdateHudStratagemList update_hud;
 static uint8_t* hud;
 static int hud_told; /* what the log said of the list */
-static int activated, no_activate, turret_near, turret_asked;
+static int activated, no_activate, turret_near;
 static const uint64_t jet[1] = {0x1EA61Eull};
 static uint64_t eagle_payload[1];
 static int hidden, used, landed_drawn;
@@ -76,49 +77,74 @@ static uint64_t Hash(const char* n) { return hf_wwise_id(n); }
 static int Load(HfMod* m, uint64_t p) { (void)m; (void)p; return HF_PACKAGE_RESIDENT; }
 static void Session(HfMod* m, HfSession* s) { (void)m; s->role = role; }
 static int Send(HfMod* m, uint64_t to, const void* d, uint32_t n) { (void)m; (void)to; CHECK(n == sizeof last_sent); memcpy(&last_sent, d, n); sent++; return 0; }
-/* the editor's side: the groups as they were registered, and what was reported to be in use */
-static struct { HfProviderDef def; HfProviderField f[4]; uint64_t revision; float used[4]; int reports; } groups[16];
-static int n_groups, editor_missing;
-const HfApi* hellforge_provider_api_v2(void);
-const HfApi* hellforge_provider_api_v2(void) { return editor_missing ? NULL : &api; }
-static uint64_t Register(HfMod* m, const HfProviderDef* d)
+/* the settings screen: what it drew last, and a player who clicks on what it says and types */
+static HfScreen screen;
+static struct { char text[128]; float x, y; } drawn[256];
+static int n_drawn;
+static int AddScreen(HfMod* m, const HfScreen* s) { (void)m; CHECK(s->size == sizeof *s && s->key == 0x76 && s->flags == HF_SCREEN_MODAL && s->draw != NULL); screen = *s; return 1; }
+static void DrawRect(float a, float b, float c, float d, HfColour f, HfColour o, float t) { (void)f; (void)o; (void)t; CHECK(a < c && b < d && a >= 0 && b >= 0 && c <= 1920 && d <= 1080); }
+static void DrawCircle(float a, float b, float c, HfColour f, HfColour o, float t) { (void)a; (void)b; (void)c; (void)f; (void)o; (void)t; }
+static float DrawText_(float x, float y, const char* t, float size, uint32_t face, uint32_t align, HfColour c)
 {
-    (void)m;
-    CHECK(d->size == sizeof *d && d->field_count <= 4 && d->target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE && d->target == 0 && !strcmp(d->target_category, "offensive"));
-    groups[n_groups].def = *d;
-    groups[n_groups].revision = 1;
-    memcpy(groups[n_groups].f, d->fields, d->field_count * sizeof *d->fields);
-    return (uint64_t)++n_groups;
+    (void)size; (void)face; (void)align; (void)c;
+    CHECK(n_drawn < 256 && strlen(t) < sizeof drawn[0].text);
+    snprintf(drawn[n_drawn].text, sizeof drawn[0].text, "%s", t);
+    drawn[n_drawn].x = x; drawn[n_drawn++].y = y;
+    return 1.0f;
 }
-static int Reported(HfMod* m, uint64_t generation, uint64_t revision, uint32_t n, const HfProviderEdit* e)
+static int Frame(const HfInput* in)
 {
-    (void)m;
-    int g = (int)generation - 1;
-    CHECK(g >= 0 && g < n_groups && n == groups[g].def.field_count && revision == groups[g].revision);
-    for (uint32_t i = 0; i < n; i++) { CHECK(!strcmp(e[i].key, groups[g].f[i].key)); groups[g].used[i] = (float)e[i].value.data.f64; }
-    groups[g].reports++;
-    return 1;
+    static const HfDraw draw = {.size = sizeof draw, .width = 1920, .height = 1080, .pixels = 1, .rect = DrawRect, .circle = DrawCircle, .text = DrawText_};
+    n_drawn = 0;
+    return screen.draw(screen.user, &draw, in, 1.0f / 60.0f);
 }
-static int GroupAt(const char* page, const char* key)
+static int Drawn(int from, const char* text) { for (int i = from; i < n_drawn; i++) if (!strcmp(drawn[i].text, text)) return i; return -1; }
+static int Says(const char* part) { HfInput in = {.size = sizeof in}; Frame(&in); for (int i = 0; i < n_drawn; i++) if (strstr(drawn[i].text, part) != NULL) return 1; return 0; }
+static void Click(int i)
 {
-    for (int i = 0; i < n_groups; i++) if (!strcmp(groups[i].def.target_page, page) && (key == NULL || !strcmp(groups[i].def.key, key))) return i;
+    CHECK(i >= 0);
+    if (i < 0) return;
+    HfInput in = {.size = sizeof in, .x = drawn[i].x, .y = drawn[i].y, .down = HF_MOUSE_LEFT, .pressed = HF_MOUSE_LEFT};
+    Frame(&in);
+    in.down = in.pressed = 0;
+    Frame(&in);
+}
+static void Press(uint32_t key) { HfInput in = {.size = sizeof in, .keys = {key}, .key_count = 1}; Frame(&in); }
+static int GroupAt(int strike, const char* key)
+{
+    for (int i = 0; i < g_group_count; i++) if (g_groups[i].strike == strike && (key == NULL || !strcmp(g_groups[i].key, key))) return i;
     CHECK(!"the group is there");
     return 0;
 }
-/* APPLY in the editor, one or two fields */
+static void Type(int g, const char* key, double v)
+{
+    int k = 0, at;
+    char text[32];
+    while (k < g_groups[g].count && strcmp(g_groups[g].f[k].key, key)) k++;
+    CHECK(k < g_groups[g].count);
+    at = Drawn(Drawn(0, g_groups[g].title), g_groups[g].f[k].title);
+    CHECK(at >= 0 && !strcmp(drawn[Drawn(at, "+")].text, "+"));
+    Click(Drawn(at, "+") + 1); /* the number is drawn after its buttons */
+    snprintf(text, sizeof text, "%g", v);
+    for (const char* c = text; *c != 0; c++) Press(*c == '.' ? 0xBEu : (uint32_t)*c);
+    Press(0x0D);
+}
+static void Run(float seconds);
+/* One or two fields of one strike, and APPLY. 1: taken. */
 static int Edit(int g, const char* a, double x, const char* b, double y)
 {
-    HfProviderEdit e[2];
-    HfProviderResult result = {.size = sizeof result};
-    memset(e, 0, sizeof e);
-    snprintf(e[0].key, sizeof e[0].key, "%s", a);
-    snprintf(e[1].key, sizeof e[1].key, "%s", b != NULL ? b : "");
-    e[0].value = (HfProviderValue){.type = HF_PROVIDER_F64, .flags = HF_PROVIDER_PRESENT, .data.f64 = x};
-    e[1].value = (HfProviderValue){.type = HF_PROVIDER_F64, .flags = HF_PROVIDER_PRESENT, .data.f64 = y};
-    HfProviderBatch batch = {sizeof batch, b != NULL ? 2u : 1u, (uint64_t)g + 1, groups[g].revision, e};
-    int taken = groups[g].def.apply((HfMod*)&mod_object, &batch, &result, groups[g].def.user);
-    if (taken) { groups[g].revision++; CHECK(result.persistence == HF_PROVIDER_PERSIST_SAVED && result.effect != 0); }
-    else CHECK(result.reason[0] != 0);
+    HfInput in = {.size = sizeof in};
+    screen.opened(screen.user, 1);
+    Frame(&in);
+    Click(Drawn(0, g_strikes[g_groups[g].strike].title));
+    Type(g, a, x);
+    if (b != NULL) Type(g, b, y);
+    Click(Drawn(0, "APPLY (F9)"));
+    Run(1.0f / 60.0f);
+    const int taken = Says("Applied and saved.");
+    in.closing = 1;
+    CHECK(Frame(&in) == 0);
+    screen.opened(screen.user, 0);
     return taken;
 }
 static struct { float v[4]; int on, sets; } table[STRIKE_COUNT]; /* the host's table */
@@ -139,14 +165,18 @@ static int Read(uintptr_t a, void* b, size_t n)
 /* the game's text for the two subtitles, one with the times it is shown between */
 static char subtitle[2][64] = {"Launching smokescreen.", "{0.00->1.20} Deploying smokescreen."};
 static const char* TextOfId(uint32_t id) { return id == 0x1D3A5089u ? subtitle[0] : id == 0x13538021u ? subtitle[1] : ""; }
-static int SetText(HfMod* m, uint32_t id, const char* text)
+static void* gui[126];
+static const char* Subtitle(int i) { return ((const char* (*)(uint32_t, void*, void*, void*))gui[125])(i ? 0x13538021u : 0x1D3A5089u, NULL, NULL, NULL); }
+static int Write(uintptr_t a, const void* b, size_t n) { CHECK(a == (uintptr_t)&gui[125] && n == 8); memcpy((void*)a, b, n); return 0; }
+static int loader_texts; /* HellForge's own lookup is in, which is outside the exe; before that it is the game's */
+static uint8_t exe_image[64];
+static uintptr_t Base(const char* m, size_t* n)
 {
-    (void)m;
-    CHECK((id == 0x1D3A5089u || id == 0x13538021u) && text[0] != 0);
-    snprintf(subtitle[id == 0x13538021u], sizeof subtitle[0], "%s", text);
-    return 0;
+    const int exe = !strcmp(m, "helldivers2.exe");
+    CHECK(exe || !strcmp(m, "game.dll"));
+    *n = 64;
+    return !exe ? (uintptr_t)game : loader_texts ? (uintptr_t)exe_image : (uintptr_t)TextOfId;
 }
-static uintptr_t Base(const char* m, size_t* n) { (void)m; *n = 0; return (uintptr_t)game; }
 static int Shoot(HfMod* m, uint32_t t, const float p[3], const float d[3])
 {
     (void)m;
@@ -191,12 +221,24 @@ static void* SpawnUnit(void* w, const uint64_t* r, const uint64_t* n, const floa
     return o;
 }
 static void* Unit(uint32_t h) { return Of(h); }
+/* The entities with health: the health manager's arrays, the factions' map and the engine's list of which are alive. */
+#define BEINGS 16
+#define BEING_UNIT 0x10000u
+static uint8_t health_manager[0x1070], faction_manager[0x12080], entity_index[0x90], generations[1024];
+static uint8_t being_records[BEINGS][0x1B8];
+static struct { uint64_t resource; uint32_t entity, unit, network, flags; } beings[BEINGS];
+static void* being_descriptors[BEINGS];
+static uint32_t faction_map[64][2], masks[BEINGS];
+static float being_at[BEINGS][3];
+static void Beings(void);
+static int UnitIsAlive(uint32_t h) { return h >= BEING_UNIT ? h < BEING_UNIT + BEINGS : 0; }
 static uint8_t HasNode(uint32_t h, uint32_t n) { (void)n; return Of(h) != NULL; }
 static uint32_t Node(uint32_t h, uint32_t n) { (void)h; return n == JOINT_GUN_LEFT ? 3 : 4; }
 static const float* WorldPose(uint32_t h, int32_t n)
 {
     static float w[16];
     memset(w, 0, sizeof w);
+    if (h >= BEING_UNIT) { CHECK(n == 0 && UnitIsAlive(h)); memcpy(w + 12, being_at[h - BEING_UNIT], 12); return w; }
     w[0] = w[5] = w[10] = 1.0f; w[15] = 1.0f;
     memcpy(w + 12, Of(h)->pose + 9, 12);
     w[12] += n == 3 ? 0.685f : -0.685f;
@@ -209,7 +251,7 @@ static int n_said, voice_loads, voice_missing;
 static const uint8_t* voice_bank;
 static uint32_t voice_size;
 static uint32_t state = HF_STATE_MISSION;
-static uint32_t GameState(HfMod* m) { (void)m; return state; }
+static uint32_t GameState(HfMod* m) { (void)m; Beings(); return state; }
 static uint64_t Post(void* w, uint32_t event, void* o, uint64_t f)
 {
     (void)w; (void)f;
@@ -238,33 +280,47 @@ static void* SourceObject(void* w, uint32_t s) { (void)w; return s == 0x0DEFu ? 
 static void Pose(uint32_t h, int32_t n, const float* p) { (void)n; CHECK(Of(h) != NULL); memcpy(Of(h)->pose, p, 64); }
 static void Update(void* w, void* u) { (void)w; (void)u; }
 static void Destroy(void* w, const uint32_t* u, uint32_t n) { (void)w; for (uint32_t i = 0; i < n; i++) { CHECK(Of(u[i]) != NULL); Of(u[i])->alive = 0; destroyed++; } }
-static uint32_t PlayEffect(HfMod* m, const HfEffect* e) { (void)m; CHECK(e->size == sizeof *e && e->particles == CASE_BURST && e->entity == 0); return (uint32_t)++smokes; }
-static uint32_t Find(HfMod* m, const HfEntityQuery* q, HfFoundEntity* out, uint32_t n)
+static void Being(uint32_t entity, uint64_t resource, const float at[3], uint32_t mask, uint32_t life, int health)
 {
-    (void)m;
-    CHECK(q->size == sizeof *q && q->radius > 0 && n >= 1);
-    if (q->resource == 0xAEAEF7A1851E6C9Dull) /* anti-air: asked for around this player, as far as its own record reaches */
+    uint32_t n = (*(uint32_t*)(health_manager + 0x1020))++;
+    CHECK(n < BEINGS);
+    beings[n].resource = resource; beings[n].entity = entity; beings[n].unit = BEING_UNIT + n;
+    being_descriptors[n] = &beings[n];
+    memcpy(being_at[n], at, 12);
+    memcpy(being_records[n] + 0x14, &health, 4);
+    memcpy(being_records[n] + 0x19C, &life, 4);
+    generations[entity & 0x3FFFFF] = (uint8_t)(entity >> 22);
+    masks[n] = mask;
+    if (mask == 0) return;
+    uint32_t i = entity * 7u % 64u;
+    while (faction_map[i][0] != 0xFFFFFFFFu) i = (i + 1) % 64;
+    faction_map[i][0] = entity; faction_map[i][1] = n;
+}
+static float helldiver_at[3]; /* another Helldiver, who stands nearer to the beacon than the thrower */
+static void Beings(void)
+{
+    static const uint64_t charger = 0x1A7FCDFF98C664B0ull, helldiver = 0x4D1C334D294DFA97ull;
+    static const float turret[3] = {190.0f, 50.0f, 10.0f}, far[3] = {251.0f, 50.0f, 10.0f};
+    *(uint32_t*)(health_manager + 0x1020) = 0;
+    *(void**)(health_manager + 0x1048) = being_descriptors; *(void**)(health_manager + 0x1058) = being_records;
+    *(void**)(faction_manager + 0x12050) = faction_map; *(uint32_t*)(faction_manager + 0x12058) = 64;
+    *(uint32_t*)(faction_manager + 0x1205C) = 0xFFFFFFFFu; *(uint32_t*)(faction_manager + 0x12060) = 7; *(void**)(faction_manager + 0x12078) = masks;
+    *(uint32_t*)(entity_index + 0x80) = sizeof generations; *(void**)(entity_index + 0x88) = generations;
+    memset(faction_map, 0xFF, sizeof faction_map);
+    if (!hidden)
     {
-        CHECK(q->radius == 150.0f && q->centre[0] == 100.0f && q->centre[1] == 50.0f);
-        turret_asked++;
-        if (turret_near) out[0] = (HfFoundEntity){.entity = 500, .distance = 90.0f, .health = 800};
-        return (uint32_t)turret_near;
+        Being(91, helldiver, helldiver_at, 1, 0, 100);
+        Being(77, helldiver, (const float*)position, 1, 1, 50); /* downed */
     }
-    CHECK(n >= 2);
-    if (q->resource == 0) /* the missiles look for enemies: three to aim at, and one thing that is not */
-    {
-        CHECK(!(q->sides & HF_FIND_FRIENDLY));
-        for (int i = 0; i < enemies; i++) { out[i] = (HfFoundEntity){.entity = 300u + (uint32_t)i, .resource = 0x1A7FCDFF98C664B0ull}; memcpy(out[i].position, enemy_at[i], 12); }
-        out[enemies] = (HfFoundEntity){.entity = 400, .resource = 5};
-        return (uint32_t)enemies + 1;
-    }
-    CHECK(q->resource == 0x4D1C334D294DFA97ull);
-    if (hidden) return 0;
-    /* another Helldiver stands nearer to the beacon than the thrower */
-    out[0] = (HfFoundEntity){.entity = 91, .position = {q->centre[0] + 1.0f, q->centre[1], q->centre[2]}};
-    out[1] = (HfFoundEntity){.entity = 77};
-    memcpy(out[1].position, position, 12);
-    return 2;
+    for (int i = 0; i < enemies; i++) Being(300u + (uint32_t)i, charger, enemy_at[i], i % 2 ? 6u : 0u, 0, 1000); /* an enemy by its faction, or by its type */
+    static const float beside[3] = {100.0f, 90.0f, 10.0f};
+    Being(400, 5, beside, 0, 0, 1);        /* none to aim at */
+    Being(401, charger, beside, 3, 0, 1);  /* on the Helldivers' side */
+    Being(402, charger, beside, 0, 2, 0);  /* dead */
+    Being(403, charger, beside, 0, 0, 1);  /* gone from the engine */
+    generations[403] = 9;
+    Being(501, 0xAEAEF7A1851E6C9Dull, far, 2, 0, 800); /* a turret out of its range */
+    if (turret_near) Being(500, 0xAEAEF7A1851E6C9Dull, turret, 2, 0, 800);
 }
 /* A use starts the entry's cooldown on every history, and an Eagle's could use up Eagle Rearm: it must read an orbital here. */
 static HfStratagemSettings* Kind(uint32_t type, uint32_t delivery)
@@ -311,21 +367,30 @@ static int Hook(HfMod* m, const char* n, void* detour, void** original, int32_t 
         if (!no_activate) *original = (void*)GameActivate;
         return 0;
     }
-    if (!strcmp(n, "StartStratagemCooldown")) { start_cooldown = (HfFn_StartStratagemCooldown)detour; *original = (void*)GameCooldown; return 0; }
-    if (!strcmp(n, "UpdateHudStratagemList")) { update_hud = (HfFn_UpdateHudStratagemList)detour; *original = (void*)GameUpdateHud; return 0; }
-    CHECK(!strcmp(n, "UseListStratagem"));
-    use_list = (HfFn_UseListStratagem)detour; *original = (void*)GameUse;
+    CHECK(!"a name HellForge 0.5.0 has");
+    return 1;
+}
+static int decoded, hooked_at; /* the game's code can be read; how many hooks are in */
+static int CodeMatches(uintptr_t a, const char* pattern) { CHECK(a > (uintptr_t)game && strlen(pattern) > 90); return decoded; }
+static int HookAt(HfMod* m, uintptr_t at, void* detour, void** original, int32_t p)
+{
+    (void)m; (void)p;
+    CHECK(decoded);
+    hooked_at++;
+    if (at == (uintptr_t)game + 0x135C2C0u) { start_cooldown = (HfFn_StartStratagemCooldown)detour; *original = (void*)GameCooldown; }
+    else if (at == (uintptr_t)game + 0x1834A10u) { update_hud = (HfFn_UpdateHudStratagemList)detour; *original = (void*)GameUpdateHud; }
+    else { CHECK(at == (uintptr_t)game + 0x66E6D0u); use_list = (HfFn_UseListStratagem)detour; *original = (void*)GameUse; }
     return 0;
 }
 /* the engine's particle calls, behind code that reads as the known one */
 static uint64_t world_table[0x400 / 8], * engine_api[4] = {NULL, world_table};
 static int glows, linked;
-static uint32_t Create(void* w, uint64_t p, const float pose[16]) { (void)w; CHECK(p == Hash(ENGINE_GLOW) && pose[15] == 1.0f); return 900u + (uint32_t)++glows; }
+static uint32_t Create(void* w, uint64_t p, const float pose[16]) { (void)w; if (p == CASE_BURST) { CHECK(pose[14] > 50.0f && pose[15] == 1.0f); return 5000u + (uint32_t)++smokes; } CHECK(p == Hash(ENGINE_GLOW) && pose[15] == 1.0f); return 900u + (uint32_t)++glows; }
 static void Link(void* w, uint32_t id, uint32_t u, int32_t n, const float pose[16], uint32_t o, uint8_t f) { (void)w; (void)n; (void)f; CHECK(id > 900 && Of(u) != NULL && pose[15] == 1.0f && o == 0); linked++; }
 static uintptr_t Function(HfMod* m, const char* n)
 {
     (void)m;
-    static const struct { const char* name; void* fn; } all[] = {{"UnitHasNode", (void*)HasNode}, {"UnitNode", (void*)Node}, {"UnitWorldPose", (void*)WorldPose}, {"MainWorld", (void*)World}, {"CanGetResource", (void*)Can},
+    static const struct { const char* name; void* fn; } all[] = {{"UnitHasNode", (void*)HasNode}, {"UnitNode", (void*)Node}, {"UnitWorldPose", (void*)WorldPose}, {"UnitAlive", (void*)UnitIsAlive}, {"MainWorld", (void*)World}, {"CanGetResource", (void*)Can},
         {"WorldSpawnUnit", (void*)SpawnUnit}, {"UnitFromHandle", (void*)Unit}, {"UnitSetLocalPose", (void*)Pose}, {"UpdateUnit", (void*)Update}, {"WorldQueueUnitsDestroy", (void*)Destroy}};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (!strcmp(all[i].name, n)) return (uintptr_t)all[i].fn;
     return 0;
@@ -334,6 +399,10 @@ static uintptr_t Global(HfMod* m, const char* n)
 {
     (void)m;
     static void* cell[8];
+    static void* health_cell = health_manager, * faction_cell = faction_manager, * entity_cell = entity_index;
+    if (!strcmp(n, "HealthManager")) return (uintptr_t)&health_cell;
+    if (!strcmp(n, "FactionManager")) return (uintptr_t)&faction_cell;
+    if (!strcmp(n, "EngineEntityIndex")) return (uintptr_t)&entity_cell;
     static void* engine_cell = engine_api;
     static void* pool_cell = pool;
     if (!strcmp(n, "ProjectileSystem")) return (uintptr_t)&pool_cell;
@@ -428,6 +497,7 @@ static void Throw(uint32_t strike, float x, float y, float z)
     for (uint32_t i = 0; i < SLOTS; i++)
         if (SLOT_TYPE(i) == g_strikes[strike].type && slot_says != 0.0f) SLOT_ARRIVAL(i) = game_clock.now + (uint64_t)((g_strikes[strike].call_in - 0.95f) * slot_says * 1e6f);
     const float at[3] = {x, y, z};
+    helldiver_at[0] = x + 1.0f; helldiver_at[1] = y; helldiver_at[2] = z;
     uint32_t use[3] = {g_strikes[strike].type, 31, 55};
     for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == use[0]) use[1] = i;
     Kind(g_strikes[strike].type, no_activate ? 1 : 0); /* the beacon lands: the game reads the row to plan its way */
@@ -595,16 +665,15 @@ int main(void)
     game = calloc(1, 0x3800000);
     history = calloc(1, sizeof(HfPlayerHistory));
     user_object = calloc(1, sizeof(HfLocalUser));
-    api.version = 23; api.size = sizeof api;
+    api.version = 20; api.size = sizeof api;
     api.log = Log; api.last_log = LastLog; api.on = On; api.subscribe = Subscribe; api.on_game_thread = OnThread; api.add_damage = AddDamage;
     api.add_explosion = AddBlast; api.add_projectile = AddShot; api.add_stratagem = AddStrat; api.add_stratagem_category = AddCategory;
     api.damage_row = DamageRow; api.explosion_row = BlastRow; api.projectile_row = ShotRow; api.stratagem_row = StratRow; api.resource_hash = Hash;
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
-    api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
-    api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
+    api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.global = Global;
+    api.hook_ex = HookAt; api.code_matches = CodeMatches; api.write = Write; api.add_screen = AddScreen; api.share_set = ShareSet; api.share_get = ShareGet;
     api.game_state = GameState;
-    api.set_text = SetText;
-    static void* gui[126], *gui_api[3] = {NULL, NULL, gui};
+    static void* gui_api[3] = {NULL, NULL, gui};
     gui[125] = (void*)TextOfId;
     void** gui_at = gui_api;
     memcpy(game + 0x3326308, &gui_at, 8);
@@ -634,8 +703,8 @@ int main(void)
     fclose(old);
     no_activate = getenv("NO_ACTIVATE") != NULL; /* the hook that keeps a jet from being sent is not in: they must stay orbitals */
     CHECK(hellforge_mod_init(&api, MOD) == 0);
-    CHECK(groups[GroupAt("mod/tg/buzzard_port/pursuit_missile_strike", NULL)].f[2].configured.data.f64 == 9.0);
-    CHECK(groups[GroupAt("mod/tg/buzzard_port/napalm_barrage", NULL)].f[1].configured.data.f64 == 1.6);
+    CHECK(g_groups[GroupAt(STRIKE_MISSILES, NULL)].f[2].value == 9.0f);
+    CHECK(g_groups[GroupAt(STRIKE_NAPALM, NULL)].f[1].value == 1.6f);
     damage[13].standard_damage = 1500; damage[13].durable_damage = 1400; /* the Eagle 500kg's, as copied */
     /* the W.A.S.P.'s row as it is known: that is what lets the live sounds be written */
     *(uint64_t*)((uint8_t*)&blast[4] + 0x38) = 0x74CEB90B77ECB16Cull;
@@ -646,14 +715,18 @@ int main(void)
           && *(uint64_t*)((uint8_t*)&blast[4] + 0x38) == 0x74CEB90B77ECB16Cull && *(uint32_t*)((uint8_t*)&blast[1] + 0x40) == 0);
     CHECK(*(uint64_t*)((uint8_t*)&shot[STRIKE_MISSILES] + 0x60) == MISSILE_TRAIL && blast[3].outer_radius == 16.0f && damage[6].standard_damage == 1500 && damage[9].armor_penetration[3] == 0);
     CHECK(damage[2].standard_damage == 10000 && damage[2].armor_penetration[1] == 9 && damage[4].status_1_type == HF_STATUS_FIRE);
-    CHECK(shot[0].velocity == 500.0f && shot[1].velocity == 1000.0f && shot[0].expiry_explosion == 0 && blast[2].fire_template == 4);
+    CHECK(shot[0].velocity == 500.0f && shot[1].velocity == 1000.0f && shot[0].expiry_explosion == 0 && EXPLOSION_FIRE(&blast[2]) == 4);
     SLOTS = 3;
     SLOT_TYPE(0) = 30; SLOT_USES(0) = 4;
     SLOT_TYPE(1) = g_strikes[0].type; SLOT_USES(1) = g_strikes[0].uses;
     SLOT_TYPE(2) = g_strikes[1].type; SLOT_USES(2) = g_strikes[1].uses;
     HfWeaponEvent holds = {{sizeof holds, HF_ON_WEAPON, 0}, .avatar = 77};
     listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
-    Run(1);
+    Run(0.5f);
+    CHECK(hooked_at == 0 && gui[125] == (void*)TextOfId); /* the game's code cannot be read yet, and HellForge's texts are not in */
+    decoded = loader_texts = 1;
+    Run(0.5f);
+    CHECK(hooked_at == 3);
     CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[STRIKE_COUNT].delivery == 7 && strat[STRIKE_COUNT].type == REARM && strat[STRIKE_COUNT].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
     CHECK(SLOTS == 3);
     SLOT_USES(1)--; /* aboard the ship: no Rearm is offered, whatever the slots say */
@@ -684,10 +757,10 @@ int main(void)
     uint32_t carried = SLOT_TYPE(0);
     SLOT_TYPE(0) = HF_STRATAGEM_ORBITAL_SMOKE_STRIKE; /* her line has its place then */
     hushed = 0;
-    CHECK(!strcmp(subtitle[0], " ") && !strcmp(subtitle[1], "{0.00->0.01} "));
+    CHECK(!strcmp(Subtitle(0), " ") && !strcmp(Subtitle(1), "{0.00->0.01} "));
     Run(1);
     CHECK(hushed == 0);
-    CHECK(!strcmp(subtitle[0], "Launching smokescreen.") && !strcmp(subtitle[1], "{0.00->1.20} Deploying smokescreen."));
+    CHECK(!strcmp(Subtitle(0), "Launching smokescreen.") && !strcmp(Subtitle(1), "{0.00->1.20} Deploying smokescreen."));
     SLOT_TYPE(0) = carried;
     began = now_s;
     waiting = 3;
@@ -716,8 +789,10 @@ int main(void)
     /* the aircraft, two guns, the falling bomb, the one in the ground and the one its sounds come from */
 
     /* the first call is answered, and each has a line as its bombs leave, 1 s before the first does */
-    CHECK(voice_missing || (n_said == 4 && Moment(said[1].event) == 1 && Moment(said[2].event) == 2 && Moment(said[3].event) == 2));
-    CHECK(voice_missing || fabsf(said[3].at - began - (9.05f - 2.07f - 1.0f)) < 0.1f);
+    /* (one later call in three is answered too, so a line more may come before the last) */
+    CHECK(voice_missing || ((n_said == 4 || (n_said == 5 && Moment(said[3].event) == 1)) && Moment(said[1].event) == 1 && Moment(said[2].event) == 2 && Moment(said[n_said - 1].event) == 2));
+    const float drops = said[n_said > 0 ? n_said - 1 : 0].at - began - (9.05f - 2.07f - 1.0f);
+    CHECK(voice_missing || fabsf(drops) < 0.1f || (n_said == 5 && drops > 0 && drops < 1.0f)); /* he lets his answer end first */
 
     puts("-- the last strike used: it rearms by itself");
     while (SLOT_USES(1) > 0) { Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f); Run(16); }
@@ -874,10 +949,10 @@ int main(void)
 
     puts("-- enemies that are gone after a hit: he has something to say about it, one time in three or so");
     int hits_said = 0, lines_before = n_said;
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < 36; i++)
     {
         enemies = 3;
-        Throw(STRIKE_NUKE, 60.0f, 50.0f, 12.0f);
+        Throw(STRIKE_NUKE, 105.0f, 65.0f, 12.0f); /* beside the first of them */
         Run(8.8f);
         enemies = 0;
         Run(14);
@@ -888,7 +963,7 @@ int main(void)
         CHECK(m >= 1 && m <= 5);
         hits_said += m == 3;
     }
-    CHECK(voice_missing || (hits_said >= 2 && hits_said <= 10 && n_said - lines_before >= 14));
+    CHECK(voice_missing || (hits_said >= 3 && hits_said <= 24 && n_said - lines_before >= 36 + hits_said));
 
     puts("-- strafing run: the rounds leave the guns, sweep over the beacon, and the nose points at them");
     before = shots;
@@ -928,22 +1003,23 @@ int main(void)
         CHECK(lowest > 50.0f);
     }
 
-    puts("-- the editor: the run's length and duration are the next call's, on the thrower's page, and go to the other players");
-    CHECK(n_groups == 8);
-    int run = GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "strafing_run");
-    CHECK(groups[run].def.field_count == 2 && groups[run].f[0].configured.data.f64 == 80.0 && groups[run].f[1].default_value.data.f64 == 1.0 && groups[run].used[0] == 80.0f);
-    CHECK(!strcmp(groups[GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "round_blast")].def.title, "Round burst"));
-    CHECK(!Edit(run, "length", 1000, NULL, 0) && !Edit(run, "length", NAN, NULL, 0) && !Edit(run, "width", 50, NULL, 0));
+    puts("-- the settings screen: the run's length and duration are the next call's, on the strike's page, and go to the other players");
+    CHECK(g_group_count == 8);
+    int run = GroupAt(STRIKE_STRAFE, "strafing_run");
+    CHECK(g_groups[run].count == 2 && g_groups[run].f[0].value == 80.0f && g_groups[run].f[1].base == 1.0f && g_groups[run].used[0] == 80.0f);
+    CHECK(!strcmp(g_groups[GroupAt(STRIKE_STRAFE, "round_blast")].title, "Round burst"));
+    CHECK(!Edit(run, "length", 1000, NULL, 0) && !Edit(run, "duration", 0.1, NULL, 0) && !Edit(run, "length", 80, NULL, 0)); /* too far, too short, no change */
+    CHECK(g_groups[run].f[0].value == 80.0f && g_groups[run].f[1].value == 1.0f);
     for (size_t i = 0; i < sizeof runs / sizeof runs[0]; i++)
     {
         const float length = runs[i][0], duration = runs[i][1];
-        CHECK(Edit(run, "duration", (double)duration, "length", (double)length));
+        CHECK(Edit(run, "duration", (double)duration, "length", (double)length) == (i != 0)); /* the first is what it is already */
         role = i % 2 == 0 ? HF_SESSION_HOST : HF_SESSION_SOLO;
         before = shots;
         Throw(STRIKE_STRAFE, 100.0f, 90.0f, 10.0f);
         Run(27);
         fired = shots - before;
-        CHECK(fired == (int)(duration * 50.0f + 0.5f) && units == destroyed && playing == 0 && groups[run].used[0] == length && groups[run].used[1] == duration);
+        CHECK(fired == (int)(duration * 50.0f + 0.5f) && units == destroyed && playing == 0 && g_groups[run].used[0] == length && g_groups[run].used[1] == duration);
         CHECK(fabsf(shot_time[shots - 1] - shot_time[before] - duration + 0.02f) < 0.05f);
         CHECK(role != HF_SESSION_HOST || (last_sent.length == length && last_sent.duration == duration));
         float steepest = 0.0f;
@@ -977,18 +1053,18 @@ int main(void)
         if (i == 0) CHECK(landing[shots - 1].p[1] > 90.0f + 190.0f);
     }
 
-    puts("-- the editor: an explosion changes at once; a joined player has the host's, and their own again after");
-    int big = GroupAt("mod/tg/buzzard_port/500kg_bombing_run", NULL), nuke = GroupAt("mod/tg/buzzard_port/mini_nuke_strike", NULL);
-    int gas = GroupAt("mod/tg/buzzard_port/gas_barrage", NULL);
+    puts("-- the settings screen: an explosion changes at once; a joined player has the host's, and their own again after");
+    int big = GroupAt(STRIKE_500KG, NULL), nuke = GroupAt(STRIKE_NUKE, NULL);
+    int gas = GroupAt(STRIKE_GAS, NULL);
     HfExplosionSettings* nuke_row = (HfExplosionSettings*)BlastRow(g_strikes[STRIKE_NUKE].blast), * big_row = (HfExplosionSettings*)BlastRow(g_strikes[STRIKE_500KG].blast);
-    CHECK(groups[nuke].f[0].default_value.data.f64 == 10000.0 && groups[nuke].f[1].default_value.data.f64 == 17.0 && groups[gas].def.field_count == 3);
-    CHECK(groups[nuke].used[0] == 10000.0f && groups[nuke].used[3] == 45.0f && damage[13].standard_damage == 1500 && damage[13].durable_damage == 1400);
+    CHECK(g_groups[nuke].f[0].base == 10000.0f && g_groups[nuke].f[1].base == 17.0f && g_groups[gas].count == 3);
+    CHECK(g_groups[nuke].used[0] == 10000.0f && g_groups[nuke].used[3] == 45.0f && damage[13].standard_damage == 1500 && damage[13].durable_damage == 1400);
     CHECK(!Edit(nuke, "inner_radius", 30, NULL, 0)); /* past the outer one */
     CHECK(nuke_row->inner_radius == 17.0f);
     CHECK(Edit(nuke, "inner_radius", 30, "outer_radius", 40) && Edit(big, "damage", 200, NULL, 0) && Edit(gas, "outer_radius", 20, NULL, 0));
     Run(1);
     CHECK(nuke_row->inner_radius == 30.0f && nuke_row->outer_radius == 40.0f && nuke_row->shockwave_radius == 45.0f && damage[2].standard_damage == 10000);
-    CHECK(damage[13].standard_damage == 3000 && damage[13].durable_damage == 2800 && big_row->outer_radius == 25.0f && groups[nuke].used[1] == 30.0f);
+    CHECK(damage[13].standard_damage == 3000 && damage[13].durable_damage == 2800 && big_row->outer_radius == 25.0f && g_groups[nuke].used[1] == 30.0f);
     CHECK(table[STRIKE_NUKE].v[1] == 30.0f && table[STRIKE_500KG].v[0] == 200.0f && table[STRIKE_GAS].v[1] == 20.0f && !table[STRIKE_SMOKE].on);
     int sets = table[STRIKE_NUKE].sets;
     Run(5);
@@ -997,7 +1073,7 @@ int main(void)
     table[STRIKE_NUKE].v[0] = 500.0f; table[STRIKE_NUKE].v[1] = 5.0f;
     table[STRIKE_500KG].v[1] = NAN; /* what makes no sense is left out */
     Run(1);
-    CHECK(damage[2].standard_damage == 500 && nuke_row->inner_radius == 5.0f && groups[nuke].used[0] == 500.0f && damage[13].standard_damage == 3000 && big_row->inner_radius == 10.0f);
+    CHECK(damage[2].standard_damage == 500 && nuke_row->inner_radius == 5.0f && g_groups[nuke].used[0] == 500.0f && damage[13].standard_damage == 3000 && big_row->inner_radius == 10.0f);
     role = HF_SESSION_SOLO;
     Run(1);
     CHECK(damage[2].standard_damage == 10000 && nuke_row->inner_radius == 30.0f);
@@ -1086,7 +1162,7 @@ int main(void)
     SLOT_TYPE(0) = HF_STRATAGEM_EAGLE_AIRSTRIKE;
     update_hud(hud, 0.5f, 55, 1.0f);
     Run(1);
-    CHECK(turret_asked > 0 && hud_told == 0);
+    CHECK(hud_told == 0);
     turret_near = 1;
     Run(1);
     CHECK(hud_told == 3); /* the Eagle and both strikes */

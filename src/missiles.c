@@ -90,10 +90,9 @@ static void Look(HfMod* mod)
     static uint32_t closed[256];
     const HfApi* hf = HF_API(mod);
     g_target_count = 0;
-    if (hf->size < offsetof(HfApi, find_entities) + sizeof hf->find_entities || hf->find_entities == NULL) return;
-    HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_HOSTILE | HF_FIND_NEUTRAL, .radius = 0.5f * g_line + NEAR_LINE,
+    HfEntityQuery q = {.sides = HF_FIND_HOSTILE | HF_FIND_NEUTRAL, .radius = 0.5f * g_line + NEAR_LINE,
                        .centre = {g_beacon[0] + 0.5f * g_line * g_heading[0], g_beacon[1] + 0.5f * g_line * g_heading[1], g_beacon[2]}};
-    uint32_t n = hf->find_entities(mod, &q, found, MAX_TARGETS), closed_count = Closed(mod, closed, 256);
+    uint32_t n = FindEntities(mod, &q, found, MAX_TARGETS), closed_count = Closed(mod, closed, 256);
     for (uint32_t i = 0; i < n; i++)
     {
         int tier = Tier(found[i].resource), gone = 0;

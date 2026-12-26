@@ -54,14 +54,9 @@ static float Apart(const float a[3], const float b[3]) { return hypotf(a[0] - b[
  * one, or the nearest. What was used, or NULL for nobody. */
 static const char* FindThrower(HfMod* mod, const float beacon[3], float out[3])
 {
-    const HfApi* hf = HF_API(mod);
     HfFoundEntity found[8];
-    uint32_t n = 0;
-    if (hf->size >= offsetof(HfApi, find_entities) + sizeof hf->find_entities && hf->find_entities != NULL)
-    {
-        HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_ANY, .centre = {beacon[0], beacon[1], beacon[2]}, .radius = 300.0f, .resource = HELLDIVER};
-        n = hf->find_entities(mod, &q, found, 8);
-    }
+    const HfEntityQuery q = {.sides = HF_FIND_ANY, .centre = {beacon[0], beacon[1], beacon[2]}, .radius = 300.0f, .resource = HELLDIVER};
+    const uint32_t n = FindEntities(mod, &q, found, 8);
     for (int pass = 0; pass < 2; pass++)
         for (uint32_t i = 0; i < n; i++)
         {
@@ -292,6 +287,7 @@ static void Tick(HfMod* mod, float dt, void* user)
     TakeUses(mod);
     SettingsTick(mod, dt);
     StrikesTick(mod, dt);
+    OlderTick(mod, dt);
     MissilesTick(mod, dt);
     BomberTick(mod, dt);
     RearmTick(mod, dt);
@@ -302,7 +298,7 @@ static void Tick(HfMod* mod, float dt, void* user)
 HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
 {
     if (hf->version < 17 || hf->size < offsetof(HfApi, explosion_row) + sizeof hf->explosion_row) return 1;
-    hf->log(mod, "Buzzard Port, Version %s, %s", PORT_VERSION, SHIP_UPGRADES ? "with ship upgrades" : "no ship upgrades");
+    hf->log(mod, "Buzzard 0.5.0 Port, %s, %s", PORT_VERSION, SHIP_UPGRADES ? "with ship upgrades" : "no ship upgrades");
     HfStratagemCategory category = {sizeof category, .name = "buzzard_port", .title = "Buzzard", .sort_order = 9};
     uint32_t heading = hf->add_stratagem_category(mod, &category);
     if (StrikesAdd(hf, mod, heading) == 0) return 1;
@@ -310,10 +306,10 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     SettingsAdd(hf, mod);
     VoiceRead(hf, mod);
     g_mod = mod;
-    if (hf_hook_UseListStratagem(mod, OnUse, &g_use_list, 0) != 0) hf->log(mod, "the start of a call is not seen (%s): strikes come late", hf->last_log(mod));
+    HookLater(HOOK_USE_LIST_STRATAGEM, (void*)OnUse, (void**)&g_use_list, "the start of a call is not seen, so strikes come late");
     if (hf_hook_ActivateStratagemBeacon(mod, OnActivate, &g_activate, 0) != 0) hf->log(mod, "the strikes stay orbitals: %s", hf->last_log(mod));
-    SharedCooldownHook(mod);
-    AntiAirHook(mod);
+    SharedCooldownHook();
+    AntiAirHook();
     hf_on_projectiles_ready(mod, OnRows, NULL);
     hf_on_stratagem(mod, OnStratagem, NULL, 0);
     hf_on_explosion(mod, OnExplosion, NULL, 0);

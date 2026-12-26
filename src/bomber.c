@@ -104,9 +104,8 @@ static uint64_t Sound(HfMod* mod, const Engine* e, uint32_t unit, uint32_t event
     return ((SoundPost)api->post)(game->wwise_world, event, object, 0);
 }
 
-/* The four engines' glow: a particle effect hung on the aircraft at each nozzle, which the engine takes away with it. HellForge's
- * play_effect hangs effects on game entities only and this is a bare unit, so the engine's own two calls are used, as HellForge
- * uses them (world_calls.c), once their code is seen to be the known one. */
+/* The four engines' glow: a particle effect hung on the aircraft at each nozzle, which the engine takes away with it. The
+ * engine's own two calls are used, once their code is seen to be the known one. */
 typedef uint32_t (*ParticlesCreate)(void* world, uint64_t particles, const float pose[16]);
 typedef void (*ParticlesLink)(void* world, uint32_t id, uint32_t unit, int32_t node, const float pose[16], uint32_t orphaned, uint8_t flag);
 
@@ -253,10 +252,8 @@ static void Open(HfMod* mod, const Engine* e, Bomb* bomb, const float at[3], flo
 {
     const HfApi* hf = HF_API(mod);
     const float under[3] = {at[0], at[1], ground};
-    HfEffect smoke = {.size = sizeof smoke, .particles = CASE_BURST, .position = {at[0], at[1], at[2]}};
-    uint32_t shown = 0;
+    const uint32_t shown = PlayParticles(mod, CASE_BURST, at);
     uint64_t heard = bomb->unit != 0 ? BuriedSound(mod, e, bomb, under, SOUND_MISSILES_OPEN) : 0;
-    if (hf->size >= offsetof(HfApi, play_effect) + sizeof hf->play_effect && hf->play_effect != NULL) shown = hf->play_effect(mod, &smoke);
     if (first) hf->log(mod, "missiles: the first case opens, sound %llu, burst %u (0: none)", (unsigned long long)heard, shown);
     TakeBomb(e, bomb);
 }

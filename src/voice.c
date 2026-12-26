@@ -242,10 +242,8 @@ static int Say(HfMod* mod, Moment moment, int strike, int side)
 
 static uint32_t Look(HfMod* mod, const float centre[3], float radius, HfFoundEntity* out, uint32_t most)
 {
-    const HfApi* hf = HF_API(mod);
-    if (hf->size < offsetof(HfApi, find_entities) + sizeof hf->find_entities || hf->find_entities == NULL) return 0;
-    HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_HOSTILE, .centre = {centre[0], centre[1], centre[2]}, .radius = radius};
-    return hf->find_entities(mod, &q, out, most);
+    HfEntityQuery q = {.sides = HF_FIND_HOSTILE, .centre = {centre[0], centre[1], centre[2]}, .radius = radius};
+    return FindEntities(mod, &q, out, most);
 }
 
 /* Whose the enemies around the beacon are, going by the nearest that is known. 0: none is. */
@@ -338,7 +336,7 @@ static void HushSubtitles(HfMod* mod, int hush)
     static char own[TEXTS][256];
     static int asked, hushed;
     const HfApi* hf = HF_API(mod);
-    if (hush == hushed || hf->size < offsetof(HfApi, set_text) + sizeof hf->set_text || hf->set_text == NULL) return;
+    if (hush == hushed || !TextsReady(mod)) return;
     hushed = hush;
     for (size_t i = 0; i < TEXTS; i++)
     {
@@ -349,7 +347,7 @@ static void HushSubtitles(HfMod* mod, int hush)
         }
         if (own[i][0] == 0) continue; /* could not be put back */
         /* a subtitle may begin with the times it is shown between */
-        int done = hf->set_text(mod, kStockTexts[i], !hush ? own[i] : own[i][0] == '{' ? "{0.00->0.01} " : " ");
+        int done = SetText(mod, kStockTexts[i], !hush ? own[i] : own[i][0] == '{' ? "{0.00->0.01} " : " ");
         if (!asked) hf->log(mod, "Mission Control: the subtitle %08x %s", kStockTexts[i], done == 0 ? "is blank" : "cannot be changed");
     }
     asked = 1;

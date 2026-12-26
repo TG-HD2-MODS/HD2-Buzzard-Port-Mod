@@ -378,9 +378,9 @@ void StrikesRows(HfMod* mod)
         const BlastSpec* s = &g_blasts[i];
         HfExplosionSettings* e = s->type != 0 ? (HfExplosionSettings*)hf->explosion_row(s->type) : NULL;
         if (e == NULL) { hf->log(mod, "%s: no explosion row", s->name); continue; }
-        if (s->fire != 0) e->fire_template = s->fire;
+        if (s->fire != 0) EXPLOSION_FIRE(e) = s->fire;
         hf->log(mod, "%s: radii %.1f/%.1f/%.1f, damage row %u, fire %u, shrapnel %u", s->name, (double)e->inner_radius, (double)e->outer_radius,
-                (double)e->shockwave_radius, e->damage, e->fire_template, e->shrapnel_count);
+                (double)e->shockwave_radius, e->damage, EXPLOSION_FIRE(e), e->shrapnel_count);
     }
     LiveBlasts(mod);
     for (int i = 0; i < STRIKE_COUNT; i++)
@@ -388,11 +388,11 @@ void StrikesRows(HfMod* mod)
         HfProjectileSettings* p = g_strikes[i].bomb != 0 ? (HfProjectileSettings*)hf->projectile_row(g_strikes[i].bomb) : NULL;
         if (p == NULL) { hf->log(mod, "%s: no bomb row", g_strikes[i].title); continue; }
         hf->log(mod, "%s: copied bomb %.0f mm, %.0f m/s, %.0f g, drag %.2f, gravity %.2f, lives %.1f s, arms after %.0f m, ricochets %u, effects %016llx %016llx",
-                g_strikes[i].title, (double)p->caliber, (double)p->velocity, (double)p->mass, (double)p->drag, (double)p->gravity,
+                g_strikes[i].title, (double)PROJECTILE_CALIBRE(p), (double)p->velocity, (double)p->mass, (double)p->drag, (double)p->gravity,
                 (double)p->lifetime, (double)p->arming_distance, p->ricochets, (unsigned long long)p->spawn_effect, (unsigned long long)p->flight_effect);
         const Round* r = &kRounds[i];
         p->pellet_count = 1;
-        p->caliber = r->calibre;
+        PROJECTILE_CALIBRE(p) = r->calibre;
         p->velocity = r->speed;
         p->mass = r->mass;
         p->drag = r->drag;

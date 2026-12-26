@@ -165,10 +165,9 @@ static void OnCooldown(void* history, uint64_t peer, uint32_t slot, uint8_t stam
     }
 }
 
-void SharedCooldownHook(HfMod* mod)
+void SharedCooldownHook(void)
 {
-    if (hf_hook_StartStratagemCooldown(mod, OnCooldown, &g_start_cooldown, 0) != 0)
-        HF_API(mod)->log(mod, "the strikes do not share a cooldown: %s", HF_API(mod)->last_log(mod));
+    HookLater(HOOK_START_STRATAGEM_COOLDOWN, (void*)OnCooldown, (void**)&g_start_cooldown, "the strikes do not share a cooldown");
 }
 
 /* The game adds a cooldown to the time the call arrives, so the slot holds that time, with whatever a mission does to it. */

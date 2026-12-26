@@ -18,9 +18,9 @@ static void OnUpdate(uint8_t* list, float step, uint32_t player, float fade)
     g_update(list, step, player, fade);
 }
 
-void AntiAirHook(HfMod* mod)
+void AntiAirHook(void)
 {
-    if (hf_hook_UpdateHudStratagemList(mod, OnUpdate, &g_update, 0) != 0) HF_API(mod)->log(mod, "the stratagem list is not seen: %s", HF_API(mod)->last_log(mod));
+    HookLater(HOOK_UPDATE_HUD_STRATAGEM_LIST, (void*)OnUpdate, (void**)&g_update, "the stratagem list is not seen");
 }
 
 /* How the list shows the strikes and the Eagles, side by side: each change, while a turret is near. */
@@ -54,8 +54,8 @@ void AntiAirTick(HfMod* mod, float dt)
     HfFoundEntity found[1];
     if (hf->game_state(mod) == HF_STATE_MISSION && RearmStrikes(mod) != 0 && PlayerPosition(mod, at))
     {
-        HfEntityQuery q = {.size = sizeof q, .sides = HF_FIND_ANY, .centre = {at[0], at[1], at[2]}, .radius = AA_RANGE, .resource = AA_TURRET};
-        near = hf->find_entities(mod, &q, found, 1) != 0;
+        HfEntityQuery q = {.sides = HF_FIND_ANY, .centre = {at[0], at[1], at[2]}, .radius = AA_RANGE, .resource = AA_TURRET};
+        near = FindEntities(mod, &q, found, 1) != 0;
     }
     if (near != g_near)
     {

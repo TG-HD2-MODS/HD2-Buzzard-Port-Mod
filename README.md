@@ -1,13 +1,13 @@
-# Buzzard Port (Version 1.0)
+# Buzzard 0.5.0 Port (Pre-Release Build 1)
 
-**Requires HellForge 0.6.0-nightly.20261221 or newer** (mod SDK 23, game build 25480438). The released 0.5.0 is too old.
+**Requires HellForge 0.5.0**, the stable release (mod SDK 20, game build 25480438). For HellForge 0.6.0-nightly.20261221 or newer, use Buzzard Port from this repository's `main` branch instead.
 
-Version 1.0. Every strike and Buzzard Rearm are tested in the game, solo.
+Pre-Release Build 1. It does everything Buzzard Port Version 1.0 does. That version is tested in the game, solo. This one is checked outside the game only so far.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
 its guns, its engine glow, its sounds and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, and its
-pilot's voice as the game starts, so none of them are in this repository. It is a separate mod from Buzzard Bomber, and both can be installed at once.
+pilot's voice as the game starts, so none of them are in this repository. It takes the place of Buzzard Port: they share an id, so install one of the two, and your settings carry over.
 
 ## Install
 
@@ -77,11 +77,12 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 - Mission Control's "Launching smokescreen" and "Deploying smokescreen" are kept quiet, and their subtitles blank, while you carry a Buzzard strike, since the strikes are copies of the Orbital Smoke Strike. If anyone in the mission brought a smoke strike of the game's own, only while a Buzzard strike is under way.
 - If HELLDIVERS 2 is not found in Steam he stays silent and the strikes work as ever. The mod's log says which line was said and what its words are.
 
-## Change them in the HellForge editor
+## Change them in the game
 
-Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Besides HellForge's own fields its page has this mod's. Change them and press F9 or APPLY MOD GROUP.
+Press F7 in the game and pick a strike on the left. Click a number and type, or use - and +, the mouse wheel or the arrow keys. Then press F9 or APPLY. FIRST NUMBERS puts a strike's own back.
+HellForge 0.5.0's editor takes no fields from mods, so they have this screen of their own. HellForge's own fields for the strikes are still in its editor (F8).
 
-| Page | Group | Fields |
+| Strike | Group | Fields |
 |---|---|---|
 | Heavy Strafing Run | Strafing run | Length (20 to 300 m, 80 at first), Attack duration (0.5 to 3 s, 1 at first) |
 | Every strike but smoke | Explosion (Round burst on the strafing run) | Damage, full damage radius, outer radius, shockwave radius. The gas has no damage field, and the 500kg's is a percentage of the Eagle's. |
@@ -109,7 +110,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 ## Known limits
 
 - Only solo play is worked out in full. In co-op each player's machine is told of a strike and the host's drops the bombs, which has not been tried with two players.
-- The missiles are steered through the game's memory, at places known for game build 25480438 only.
+- The missiles are steered, and enemies found, effects shown and subtitles changed, through the game's memory, at places known for game build 25480438 only.
 - Raw game data in the spec means HellForge's mod sync asks friends to trust the mod.
 
 ## To-do list
@@ -119,4 +120,4 @@ Nothing for now.
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
-strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
+strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, the settings screen, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
