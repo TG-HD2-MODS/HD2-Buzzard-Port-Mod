@@ -114,7 +114,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 ## To-do list
 
-- [ ] Adjust bomb spacing (already adjusted but is still subject to change)
+- [ ] Play the pilot's hit voiceline one time in three instead of every other time (for the full release)
 
 ## Building and tests
 
