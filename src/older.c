@@ -48,6 +48,28 @@ void OlderTick(HfMod* mod, float dt)
     }
 }
 
+/* ---- the engine's calls on units -------------------------------------------------------------------------------- */
+static const struct { const char* name; uint32_t rva; const char* code; } kUnitCalls[UNIT_CALLS] = { /* in helldivers2.exe */
+    [UNIT_ALIVE] = {"UnitAlive", 0x1FEEB0u, "48 83 EC 28 E8 07 EA E9 FF 48 85 C0 0F 95 C0 48 83 C4 28 C3"},
+    [UNIT_WORLD_POSE] = {"UnitWorldPose", 0x1FD220u, "40 53 48 83 EC 20 48 63 DA E8 92 06 EA FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 48 8B CB 48 C1"},
+    [UNIT_HAS_NODE] = {"UnitHasNode", 0x1FE590u, "40 53 48 83 EC 20 8B DA E8 23 F3 E9 FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 33 C9 44 8B 40 10"},
+    [UNIT_NODE] = {"UnitNode", 0x1FE5E0u, "40 53 48 83 EC 20 8B DA E8 D3 F2 E9 FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 48 8B D0 33 C0 44"},
+};
+
+uintptr_t FindUnitCall(HfMod* mod, UnitCall call)
+{
+    static uintptr_t found[UNIT_CALLS];
+    static int logged[UNIT_CALLS];
+    const HfApi* hf = HF_API(mod);
+    size_t size = 0;
+    if (found[call] != 0) return found[call];
+    const uintptr_t exe = hf->module_base("helldivers2.exe", &size);
+    if (exe != 0 && hf->code_matches(exe + kUnitCalls[call].rva, kUnitCalls[call].code)) found[call] = exe + kUnitCalls[call].rva;
+    if (!logged[call] || found[call] != 0) hf->log(mod, "%s: %s", kUnitCalls[call].name, found[call] != 0 ? "found" : "its code is not the known one, so no enemies are found and the engine glow and guns are missing");
+    logged[call] = 1;
+    return found[call];
+}
+
 /* ---- the entities near a point --------------------------------------------------------------------------------- */
 #define ENTITIES_MAX 0x100000u
 #define FOUND_MAX 2048u
@@ -116,8 +138,8 @@ uint32_t FindEntities(HfMod* mod, const HfEntityQuery* q, HfFoundEntity* out, ui
     const HfHealthManager* health = hf_global_HealthManager(mod);
     const HfFactionManager* factions = hf_global_FactionManager(mod);
     const HfEngineEntityIndex* entities = hf_global_EngineEntityIndex(mod);
-    HfFn_UnitAlive unit_alive = hf_fn_UnitAlive(mod);
-    HfFn_UnitWorldPose unit_pose = hf_fn_UnitWorldPose(mod);
+    HfFn_UnitAlive unit_alive = UnitAliveCall(mod);
+    HfFn_UnitWorldPose unit_pose = UnitWorldPoseCall(mod);
     if (health == NULL || health->descriptors == NULL || health->records == NULL || health->count > ENTITIES_MAX || unit_alive == NULL || unit_pose == NULL) return 0;
     Map map = {0};
     if (factions == NULL || factions->masks == NULL || hf->read((uintptr_t)factions + FACTION_MAP, &map, 20) != 0) factions = NULL;

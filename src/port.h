@@ -19,7 +19,7 @@
 #include "assets.h"
 #include "older.h"
 
-#define PORT_VERSION "Pre-Release Build 1"
+#define PORT_VERSION "Pre-Release Build 2"
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */

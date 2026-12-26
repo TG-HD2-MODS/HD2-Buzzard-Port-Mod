@@ -119,8 +119,8 @@ static void Glow(HfMod* mod, const Engine* e, uint32_t unit, const float at[3])
     const uint8_t* api = (const uint8_t*)hf_global_EngineApi(mod);
     uintptr_t table = 0, create = 0, link = 0;
     uint8_t code[2][sizeof link_code];
-    HfFn_UnitHasNode has = hf_fn_UnitHasNode(mod);
-    HfFn_UnitNode node = hf_fn_UnitNode(mod);
+    HfFn_UnitHasNode has = UnitHasNodeCall(mod);
+    HfFn_UnitNode node = UnitNodeCall(mod);
     const uint64_t glow = hf->resource_hash(ENGINE_GLOW);
     if (api == NULL || has == NULL || node == NULL || hf->read((uintptr_t)api + 8, &table, 8) != 0 || hf->read(table + 0x278, &create, 8) != 0 || hf->read(table + 0x338, &link, 8) != 0
         || hf->read(create, code[0], sizeof create_code) != 0 || hf->read(link, code[1], sizeof link_code) != 0
@@ -146,9 +146,9 @@ static void MoveGuns(HfMod* mod, const Engine* e, Bomber* b)
 {
     static const uint32_t mounts[2] = {JOINT_GUN_LEFT, JOINT_GUN_RIGHT};
     static const char* const names[2] = {GUN_LEFT_UNIT, GUN_RIGHT_UNIT};
-    HfFn_UnitHasNode has = hf_fn_UnitHasNode(mod);
-    HfFn_UnitNode node = hf_fn_UnitNode(mod);
-    HfFn_UnitWorldPose world = hf_fn_UnitWorldPose(mod);
+    HfFn_UnitHasNode has = UnitHasNodeCall(mod);
+    HfFn_UnitNode node = UnitNodeCall(mod);
+    HfFn_UnitWorldPose world = UnitWorldPoseCall(mod);
     if (has == NULL || node == NULL || world == NULL) return;
     for (int i = 0; i < 2; i++)
     {

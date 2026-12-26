@@ -1,5 +1,6 @@
 /* Runs the whole mod against a stand-in for HellForge and the game: calls each strike, rearms, joins as a second player.
  *   gcc -g -fsanitize=address,undefined -Isrc -I<mod-sdk> '-D__declspec(x)=' tests/host_test.c src/[a-z]*.c -lm */
+#include <sys/mman.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include "port.h"
@@ -168,14 +169,14 @@ static const char* TextOfId(uint32_t id) { return id == 0x1D3A5089u ? subtitle[0
 static void* gui[126];
 static const char* Subtitle(int i) { return ((const char* (*)(uint32_t, void*, void*, void*))gui[125])(i ? 0x13538021u : 0x1D3A5089u, NULL, NULL, NULL); }
 static int Write(uintptr_t a, const void* b, size_t n) { CHECK(a == (uintptr_t)&gui[125] && n == 8); memcpy((void*)a, b, n); return 0; }
-static int loader_texts; /* HellForge's own lookup is in, which is outside the exe; before that it is the game's */
-static uint8_t exe_image[64];
+static uint8_t* exe_image; /* the four calls on units HellForge 0.5.0 gives no address for, each a jump at its place */
+#define EXE_SIZE 0x200000u
 static uintptr_t Base(const char* m, size_t* n)
 {
     const int exe = !strcmp(m, "helldivers2.exe");
     CHECK(exe || !strcmp(m, "game.dll"));
     *n = 64;
-    return !exe ? (uintptr_t)game : loader_texts ? (uintptr_t)exe_image : (uintptr_t)TextOfId;
+    return !exe ? (uintptr_t)game : (uintptr_t)exe_image;
 }
 static int Shoot(HfMod* m, uint32_t t, const float p[3], const float d[3])
 {
@@ -371,7 +372,12 @@ static int Hook(HfMod* m, const char* n, void* detour, void** original, int32_t 
     return 1;
 }
 static int decoded, hooked_at; /* the game's code can be read; how many hooks are in */
-static int CodeMatches(uintptr_t a, const char* pattern) { CHECK(a > (uintptr_t)game && strlen(pattern) > 90); return decoded; }
+static int CodeMatches(uintptr_t a, const char* pattern) 
+{
+    if (a >= (uintptr_t)exe_image && a < (uintptr_t)exe_image + EXE_SIZE) return *(uint8_t*)a == 0x48; /* the exe's code is never encoded */
+    CHECK(a > (uintptr_t)game && strlen(pattern) > 90);
+    return decoded;
+}
 static int HookAt(HfMod* m, uintptr_t at, void* detour, void** original, int32_t p)
 {
     (void)m; (void)p;
@@ -390,10 +396,22 @@ static void Link(void* w, uint32_t id, uint32_t u, int32_t n, const float pose[1
 static uintptr_t Function(HfMod* m, const char* n)
 {
     (void)m;
-    static const struct { const char* name; void* fn; } all[] = {{"UnitHasNode", (void*)HasNode}, {"UnitNode", (void*)Node}, {"UnitWorldPose", (void*)WorldPose}, {"UnitAlive", (void*)UnitIsAlive}, {"MainWorld", (void*)World}, {"CanGetResource", (void*)Can},
+    static const struct { const char* name; void* fn; } all[] = {{"MainWorld", (void*)World}, {"CanGetResource", (void*)Can},
         {"WorldSpawnUnit", (void*)SpawnUnit}, {"UnitFromHandle", (void*)Unit}, {"UnitSetLocalPose", (void*)Pose}, {"UpdateUnit", (void*)Update}, {"WorldQueueUnitsDestroy", (void*)Destroy}};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (!strcmp(all[i].name, n)) return (uintptr_t)all[i].fn;
+    CHECK(!"a function HellForge 0.5.0 gives out");
     return 0;
+}
+static void MakeExe(void)
+{
+    static const struct { uint32_t rva; void* fn; } calls[] = {{0x1FEEB0u, (void*)UnitIsAlive}, {0x1FD220u, (void*)WorldPose}, {0x1FE590u, (void*)HasNode}, {0x1FE5E0u, (void*)Node}, {0x20u, (void*)TextOfId}};
+    exe_image = mmap(NULL, EXE_SIZE, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(exe_image != MAP_FAILED);
+    for (size_t i = 0; i < sizeof calls / sizeof calls[0]; i++)
+    {
+        uint8_t* at = exe_image + calls[i].rva; /* mov rax, fn; jmp rax */
+        at[0] = 0x48; at[1] = 0xB8; memcpy(at + 2, &calls[i].fn, 8); at[10] = 0xFF; at[11] = 0xE0;
+    }
 }
 static uintptr_t Global(HfMod* m, const char* n)
 {
@@ -671,10 +689,11 @@ int main(void)
     api.damage_row = DamageRow; api.explosion_row = BlastRow; api.projectile_row = ShotRow; api.stratagem_row = StratRow; api.resource_hash = Hash;
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.global = Global;
+    MakeExe();
     api.hook_ex = HookAt; api.code_matches = CodeMatches; api.write = Write; api.add_screen = AddScreen; api.share_set = ShareSet; api.share_get = ShareGet;
     api.game_state = GameState;
     static void* gui_api[3] = {NULL, NULL, gui};
-    gui[125] = (void*)TextOfId;
+    gui[125] = (void*)(exe_image + 0x20);
     void** gui_at = gui_api;
     memcpy(game + 0x3326308, &gui_at, 8);
     *(uint32_t*)(game + 0x4148) = 0x0DEF;
@@ -723,8 +742,9 @@ int main(void)
     HfWeaponEvent holds = {{sizeof holds, HF_ON_WEAPON, 0}, .avatar = 77};
     listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
     Run(0.5f);
-    CHECK(hooked_at == 0 && gui[125] == (void*)TextOfId); /* the game's code cannot be read yet, and HellForge's texts are not in */
-    decoded = loader_texts = 1;
+    CHECK(hooked_at == 0 && gui[125] == (void*)(exe_image + 0x20)); /* the game's code cannot be read yet, and HellForge's texts are not in */
+    decoded = 1;
+    gui[125] = (void*)TextOfId; /* HellForge's own lookup is in, which is outside the exe */
     Run(0.5f);
     CHECK(hooked_at == 3);
     CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[STRIKE_COUNT].delivery == 7 && strat[STRIKE_COUNT].type == REARM && strat[STRIKE_COUNT].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));

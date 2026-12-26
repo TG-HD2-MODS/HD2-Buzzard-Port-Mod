@@ -11,6 +11,14 @@ typedef enum { HOOK_USE_LIST_STRATAGEM, HOOK_START_STRATAGEM_COOLDOWN, HOOK_UPDA
 void HookLater(HookId id, void* detour, void** original, const char* without); /* goes in once the game's code can be read; without: what to log if it never does */
 void OlderTick(HfMod* mod, float dt);
 
+/* ---- the engine's calls on units that HellForge 0.5.0 lists but refuses to give out: it keeps the first 512 names of its list only ---- */
+typedef enum { UNIT_ALIVE, UNIT_WORLD_POSE, UNIT_HAS_NODE, UNIT_NODE, UNIT_CALLS } UnitCall;
+uintptr_t FindUnitCall(HfMod* mod, UnitCall call); /* 0: its code is not the known one (logged once) */
+static inline HfFn_UnitAlive UnitAliveCall(HfMod* mod) { return (HfFn_UnitAlive)FindUnitCall(mod, UNIT_ALIVE); }
+static inline HfFn_UnitWorldPose UnitWorldPoseCall(HfMod* mod) { return (HfFn_UnitWorldPose)FindUnitCall(mod, UNIT_WORLD_POSE); }
+static inline HfFn_UnitHasNode UnitHasNodeCall(HfMod* mod) { return (HfFn_UnitHasNode)FindUnitCall(mod, UNIT_HAS_NODE); }
+static inline HfFn_UnitNode UnitNodeCall(HfMod* mod) { return (HfFn_UnitNode)FindUnitCall(mod, UNIT_NODE); }
+
 /* ---- the entities near a point, nearest first. How many were written; none outside a mission ---- */
 #define HF_FIND_HOSTILE 0x1u  /* a faction mask without the Helldivers' bit, or none and an enemy's type */
 #define HF_FIND_FRIENDLY 0x2u /* a faction mask with the Helldivers' bit */
