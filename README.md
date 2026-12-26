@@ -1,6 +1,6 @@
 # Buzzard Port (Pre-Release Build 16)
 
-Pre-Release Build 16. Tested in the game, solo, with the Pursuit Missile Strike.
+Pre-Release Build 16. Tested in the game, solo, with the 500kg, Mini-Nuke, Napalm, 200kg, Pursuit Missiles and Buzzard Rearm.
 
 Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
 
@@ -114,7 +114,6 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 ## To-do list
 
-- [ ] Test if hit voiceline is working or if it is just rng
 - [ ] Adjust bomb spacing (already adjusted but is still subject to change)
 
 ## Building and tests
