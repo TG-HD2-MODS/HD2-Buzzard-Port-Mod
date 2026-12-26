@@ -1,8 +1,8 @@
-# Buzzard Port (Pre-Release Build 16)
+# Buzzard Port (Version 1.0)
 
-Pre-Release Build 16. Tested in the game, solo, with the 500kg, Mini-Nuke, Napalm, 200kg, Pursuit Missiles and Buzzard Rearm.
+**Requires HellForge 0.6.0-nightly.20261221 or newer** (mod SDK 23, game build 25480438). The released 0.5.0 is too old.
 
-Targets HellForge 0.6.0-nightly.20261221 (SDK 23 or newer; game build 25480438). The released 0.5.0 is too old.
+Version 1.0. Every strike and Buzzard Rearm are tested in the game, solo.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
@@ -68,7 +68,7 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 | A few seconds after you land, if you brought a Buzzard strike | reports in |
 | You call a strike: the first of a mission, then about one in three | answers |
 | A second before the first bomb, missile or round leaves | says something about it. Some lines are only for Terminids, Automatons or the Illuminate |
-| After a hit that killed (three enemies, or one for the Mini-Nuke and the 500kg), about every other time | is pleased with it |
+| After a hit that killed (three enemies, or one for the Mini-Nuke and the 500kg), about one time in three | is pleased with it |
 | The Buzzard leaves to rearm, and is back | tells you so |
 
 - He says each line once before he repeats any. In co-op everyone hears him answer and drop; the rest is for each player's own Buzzard.
@@ -114,7 +114,7 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 
 ## To-do list
 
-- [ ] Play the pilot's hit voiceline one time in three instead of every other time (for the full release)
+Nothing for now.
 
 ## Building and tests
 

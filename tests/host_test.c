@@ -872,7 +872,7 @@ int main(void)
     printf("  they land from %.0f m to %.0f m past the beacon, each strays %.0f m or more from a straight line\n", (double)first, (double)last, (double)least);
     CHECK(least > 6.0f);
 
-    puts("-- enemies that are gone after a hit: he has something to say about it, every other time or so");
+    puts("-- enemies that are gone after a hit: he has something to say about it, one time in three or so");
     int hits_said = 0, lines_before = n_said;
     for (int i = 0; i < 12; i++)
     {

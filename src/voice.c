@@ -315,7 +315,7 @@ static void PassTick(HfMod* mod, Pass* p, float dt)
     p->on = 0;
     HF_API(mod)->log(mod, "%s: %u of the %u enemies there are gone", s->title, gone, p->count);
     if (gone < (s->fuse != 0.0f ? 1u : 3u)) return;
-    if (Random(2) != 0) HF_API(mod)->log(mod, "pilot: says nothing about it this time (one in two)");
+    if (Random(3) != 0) HF_API(mod)->log(mod, "pilot: says nothing about it this time (he does one time in three)");
     else if (!Say(mod, SAY_HIT, (int)p->call.strike, 0)) HF_API(mod)->log(mod, "pilot: would have said something about it, but could not");
 }
 
