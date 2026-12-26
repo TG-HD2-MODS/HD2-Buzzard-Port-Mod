@@ -1,8 +1,8 @@
-# Buzzard 0.5.0 Port (Pre-Release Build 2)
+# Buzzard 0.5.0 Port (Version 1.0)
 
 **Requires HellForge 0.5.0**, the stable release (mod SDK 20, game build 25480438). For HellForge 0.6.0-nightly.20261221 or newer, use Buzzard Port from this repository's `main` branch instead.
 
-Pre-Release Build 2. It does everything Buzzard Port Version 1.0 does. In the first test in the game all worked but the pursuit missiles' aim, the engine glow, the guns on the aircraft and the pilot's line after a hit. This build mends those, which is not yet tested in the game.
+Version 1.0. It does everything Buzzard Port Version 1.0 for the nightly does. Tested in the game on HellForge 0.5.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage and Buzzard Rearm. The 200kg, 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
