@@ -17,7 +17,7 @@
 #include "hellforge_mod.h"
 #include "assets.h"
 
-#define PORT_VERSION "1.0"
+#define PORT_VERSION "1.1"
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
