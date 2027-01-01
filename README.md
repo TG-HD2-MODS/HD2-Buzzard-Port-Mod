@@ -2,7 +2,7 @@
 
 **Requires HellForge 0.6.0-nightly.20261221 or newer** (mod SDK 23, game build 25480438). The released 0.5.0 is too old.
 
-Version 1.1 adds the number of bombs and the call-in time to what you can change. Every strike and Buzzard Rearm were tested in the game, solo, as Version 1.0; what is new in 1.1 has been checked outside the game only.
+Version 1.1 adds the number of bombs and the call-in time to what you can change. Every strike and Buzzard Rearm were tested in the game, solo, as Version 1.0; on the nightly, what is new in 1.1 has been checked outside the game only.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
