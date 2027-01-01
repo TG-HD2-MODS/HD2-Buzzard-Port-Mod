@@ -52,7 +52,7 @@ static uint8_t pool[0xE5040 + 0x800 * 4];
 #define POOL_FLAG(i) (*(uint16_t*)(pool + 0x203C + (i) * 2))
 #define POOL_FLY(i) ((float*)(pool + 0x3040 + (i) * 0x70))
 #define POOL_KIND(i) (*(uint32_t*)(pool + 0xE5040 + (i) * 4))
-static float hits[64][3], hit_time[64];
+static float hits[512][3], hit_time[512];
 static float track[0x800][600][3]; /* where each missile was, tick by tick */
 static int tracked[0x800];
 static int n_hits, enemies;
@@ -76,8 +76,12 @@ static uint64_t Hash(const char* n) { return hf_wwise_id(n); }
 static int Load(HfMod* m, uint64_t p) { (void)m; (void)p; return HF_PACKAGE_RESIDENT; }
 static void Session(HfMod* m, HfSession* s) { (void)m; s->role = role; }
 static int Send(HfMod* m, uint64_t to, const void* d, uint32_t n) { (void)m; (void)to; CHECK(n == sizeof last_sent); memcpy(&last_sent, d, n); sent++; return 0; }
+/* no megapack here: the menu's own tests are the 0.5.0 branch's */
+const void* test_vpm_mom_api(void);
+const void* test_vpm_mom_api(void) { return NULL; }
+static const char* ModFolder(HfMod* m) { (void)m; return getenv("LOCALAPPDATA"); }
 /* the editor's side: the groups as they were registered, and what was reported to be in use */
-static struct { HfProviderDef def; HfProviderField f[4]; uint64_t revision; float used[4]; int reports; } groups[16];
+static struct { HfProviderDef def; HfProviderField f[4]; uint64_t revision; float used[4]; int reports; } groups[24];
 static int n_groups, editor_missing;
 const HfApi* hellforge_provider_api_v2(void);
 const HfApi* hellforge_provider_api_v2(void) { return editor_missing ? NULL : &api; }
@@ -424,9 +428,9 @@ static int missed; /* the start of a call is not seen */
 static void Throw(uint32_t strike, float x, float y, float z)
 {
     for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == g_strikes[strike].type) SLOT_USES(i)--;
-    const float countdown = (g_strikes[strike].call_in - 0.95f) * modifier;
+    const float countdown = (CallIn((int)strike) - 0.95f) * modifier;
     for (uint32_t i = 0; i < SLOTS; i++)
-        if (SLOT_TYPE(i) == g_strikes[strike].type && slot_says != 0.0f) SLOT_ARRIVAL(i) = game_clock.now + (uint64_t)((g_strikes[strike].call_in - 0.95f) * slot_says * 1e6f);
+        if (SLOT_TYPE(i) == g_strikes[strike].type && slot_says != 0.0f) SLOT_ARRIVAL(i) = game_clock.now + (uint64_t)((CallIn((int)strike) - 0.95f) * slot_says * 1e6f);
     const float at[3] = {x, y, z};
     uint32_t use[3] = {g_strikes[strike].type, 31, 55};
     for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == use[0]) use[1] = i;
@@ -601,7 +605,7 @@ int main(void)
     api.damage_row = DamageRow; api.explosion_row = BlastRow; api.projectile_row = ShotRow; api.stratagem_row = StratRow; api.resource_hash = Hash;
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.find_entities = Find; api.global = Global; api.play_effect = PlayEffect;
-    api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
+    api.mod_folder = ModFolder; api.provider_register = Register; api.provider_report = Reported; api.share_set = ShareSet; api.share_get = ShareGet;
     api.game_state = GameState;
     api.set_text = SetText;
     static void* gui[126], *gui_api[3] = {NULL, NULL, gui};
@@ -628,7 +632,7 @@ int main(void)
 
     voice_missing = getenv("NO_VOICE") != NULL; /* the live game's voices are not there: all else goes on */
     char settings[400];
-    snprintf(settings, sizeof settings, "%s/settings.txt", getenv("LOCALAPPDATA"));
+    snprintf(settings, sizeof settings, "%s/.settings.txt", getenv("LOCALAPPDATA"));
     FILE* old = fopen(settings, "w"); /* from the last game: one good line and some that are not */
     fputs("missile_blast.outer_radius=9\nstrafing_run.length=9999\nstrafing_run.duration=nan\nnapalm_blast.inner_radius=50\nnonsense\nround_blast.damage\n", old);
     fclose(old);
@@ -929,7 +933,7 @@ int main(void)
     }
 
     puts("-- the editor: the run's length and duration are the next call's, on the thrower's page, and go to the other players");
-    CHECK(n_groups == 8);
+    CHECK(n_groups == 16);
     int run = GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "strafing_run");
     CHECK(groups[run].def.field_count == 2 && groups[run].f[0].configured.data.f64 == 80.0 && groups[run].f[1].default_value.data.f64 == 1.0 && groups[run].used[0] == 80.0f);
     CHECK(!strcmp(groups[GroupAt("mod/tg/buzzard_port/heavy_strafing_run", "round_blast")].def.title, "Round burst"));
@@ -1015,6 +1019,39 @@ int main(void)
         CHECK(!strcmp(text, "mini_nuke_blast.inner_radius=30\nmini_nuke_blast.outer_radius=40\nmissile_blast.outer_radius=9\ngas_blast.outer_radius=20\n500kg_blast.damage=200\n"));
     }
 
+    puts("-- the editor: the number of bombs and the call-in time are the thrower's");
+    {
+        static const struct { StrikeId strike; const char* page; const char* key; int number, seconds, shots; } thrown[] = {
+            {STRIKE_500KG, "mod/tg/buzzard_port/500kg_bombing_run", "500kg_call", 3, 20, 3},
+            {STRIKE_500KG, "mod/tg/buzzard_port/500kg_bombing_run", "500kg_call", 50, 5, 50},
+            {STRIKE_MISSILES, "mod/tg/buzzard_port/pursuit_missile_strike", "missile_call", 16, 5, 64},
+            {STRIKE_NUKE, "mod/tg/buzzard_port/mini_nuke_strike", "mini_nuke_call", 4, 10, 4}};
+        int five = GroupAt(thrown[0].page, thrown[0].key), pursuit = GroupAt(thrown[2].page, thrown[2].key);
+        CHECK(!Edit(five, "bombs", 51, NULL, 0) && !Edit(five, "call_in", 4, NULL, 0) && !Edit(pursuit, "bombs", 17, NULL, 0));
+        role = HF_SESSION_SOLO;
+        for (size_t i = 0; i < sizeof thrown / sizeof thrown[0]; i++)
+        {
+            const int of = GroupAt(thrown[i].page, thrown[i].key);
+            const double own = groups[of].f[0].default_value.data.f64, wait = groups[of].f[1].default_value.data.f64;
+            CHECK(Edit(of, "bombs", thrown[i].number, "call_in", thrown[i].seconds));
+            Run(1);
+            CHECK(((HfStratagemSettings*)StratRow(g_strikes[thrown[i].strike].type))->call_in_time == (float)thrown[i].seconds);
+            SLOTS = 3; SLOT_TYPE(1) = g_strikes[thrown[i].strike].type; SLOT_USES(1) = 1;
+            listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
+            before = shots;
+            const float started = now_s;
+            Throw(thrown[i].strike, 60.0f, 50.0f, 12.0f);
+            Run((float)thrown[i].seconds + 40.0f);
+            printf("  %s: %d asked, %d sent down, the first %.1f s after the throw\n", g_strikes[thrown[i].strike].title, thrown[i].number, shots - before,
+                   shots > before ? (double)(shot_time[before] - started) : 0.0);
+            CHECK(shots - before == thrown[i].shots && units == destroyed && playing == 0);
+            CHECK(shot_time[before] - started > (float)thrown[i].seconds - 5.0f && shot_time[before] - started < (float)thrown[i].seconds + 2.0f);
+            CHECK(Edit(of, "bombs", own, "call_in", wait));
+        }
+        SLOT_TYPE(1) = g_strikes[0].type;
+        Run(30);
+    }
+
     HfStateEvent over = {{sizeof over, HF_ON_MISSION_END, 0}};
     puts("-- the mission makes countdowns 1.5 times as long, or half: the strike follows its slot, from the first call on");
     for (int i = 0; i < 2; i++)
@@ -1055,7 +1092,7 @@ int main(void)
     puts("-- another player's call with a long countdown waits here too");
     blasts_before = blasts;
     began = now_s;
-    Call late = {.strike = STRIKE_NUKE, .beacon = {60.0f, 50.0f, 12.0f}, .hx = 1.0f, .clock = -13.5f};
+    Call late = {.strike = STRIKE_NUKE, .beacon = {60.0f, 50.0f, 12.0f}, .hx = 1.0f, .clock = -13.5f, .bombs = 1};
     memcpy(m.data, &late, sizeof late);
     listeners[HF_ON_MESSAGE](MOD, &m.info, NULL);
     Run(24);

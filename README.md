@@ -1,8 +1,8 @@
-# Buzzard Port (Version 1.0)
+# Buzzard Port (Version 1.1)
 
 **Requires HellForge 0.6.0-nightly.20261221 or newer** (mod SDK 23, game build 25480438). The released 0.5.0 is too old.
 
-Version 1.0. Every strike and Buzzard Rearm are tested in the game, solo.
+Version 1.1 adds the number of bombs and the call-in time to what you can change. Every strike and Buzzard Rearm were tested in the game, solo, as Version 1.0; what is new in 1.1 has been checked outside the game only.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
@@ -84,12 +84,21 @@ Press F8 in the game, open Browse, then Offensive, and pick a Buzzard strike. Be
 | Page | Group | Fields |
 |---|---|---|
 | Heavy Strafing Run | Strafing run | Length (20 to 300 m, 80 at first), Attack duration (0.5 to 3 s, 1 at first) |
+| Every strike but the strafing run | Bombs and call-in | Bombs dropped (1 to 50), Call-in time (5 to 60 s). The Pursuit Missile Strike has bursts of 4 missiles in place of bombs (1 to 16). |
+| Heavy Strafing Run | Call-in | Call-in time (5 to 60 s) |
 | Every strike but smoke | Explosion (Round burst on the strafing run) | Damage, full damage radius, outer radius, shockwave radius. The gas has no damage field, and the 500kg's is a percentage of the Eagle's. |
 
 - The strafing run's guns keep their rate of fire, so firing for longer means more rounds (50 a second), and a longer line spreads them further apart. The gun sound is a recording of one second, however long the run is.
 - A strafing run's changes count from your next call. An explosion's count at once. A bigger explosion reaches further but looks the same.
-- They are kept for your next games.
+- More bombs make a longer line, at the same distance between them; more mini-nukes land 25 m apart.
+- With a call-in time longer than its own, the aircraft still arrives as it usually does, near the end. With a shorter one the fly-by sound comes late, as it cannot start before the call.
+- They are kept for your next games, in a file in the mod's own folder (`.settings.txt`). Replacing the folder with a new build starts them afresh. Version 1.0 kept them in `userdata\environment\Local\BuzzardPort`, which is no longer used and can be deleted.
+- In co-op the number of bombs and the call-in time are the caller's.
 - In co-op a strafing run flies as the player who called it has set it, and the explosions are the host's.
+
+## Vanilla Plus Megapack
+
+The mod changes nothing the megapack's parts change, going by the code of both. The megapack that comes with HellForge 0.6.0-nightly (0.1.1) has no way for other mods to add settings to its Mod Options Menu, so use the editor. A megapack with that way in (0.2) gets the same settings in its MODS tab, but 0.2 is made for HellForge 0.5.0, and the nightly puts its own back.
 
 ## What is the live game's and what is not
 

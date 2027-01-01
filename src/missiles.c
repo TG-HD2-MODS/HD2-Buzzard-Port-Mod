@@ -21,7 +21,7 @@
 #define WIND_UNTIL 30.0f     /* metres from its place that it goes straight at it */
 #define LOOK_EVERY 0.15f
 #define LIFE 10.0f
-#define MAX_SHOTS 128        /* two strikes of 48 */
+#define MAX_SHOTS 128        /* two strikes of MAX_BURSTS cases */
 #define MAX_TARGETS 256
 
 /* the projectile pool */
@@ -155,7 +155,7 @@ void MissilesStart(const Call* call)
     memcpy(g_beacon, call->beacon, sizeof g_beacon);
     g_heading[0] = call->hx;
     g_heading[1] = call->hy;
-    g_line = s->near + s->row * (float)(s->bombs - 1);
+    g_line = s->near + s->row * (float)(call->bombs - 1);
 }
 
 /* A missile was fired: where it goes when it finds nobody. */

@@ -263,14 +263,14 @@ static void HitTimes(const Call* c, float* first, float* last)
 {
     const Strike* s = &g_strikes[c->strike];
     *first = s->rounds != 0 ? s->release : s->land;
-    *last = s->rounds != 0 ? s->release + StrafeOf(c).seconds + 1.0f : s->land + (float)(s->bombs - 1) * s->land_step + s->fuse + (s->split != 0 ? MISSILE_FLIGHT : 0.0f);
+    *last = s->rounds != 0 ? s->release + StrafeOf(c).seconds + 1.0f : s->land + (float)(c->bombs - 1) * s->land_step + s->fuse + (s->split != 0 ? MISSILE_FLIGHT : 0.0f);
 }
 
 /* The ground a call covers, `wider` metres more to every side. */
 static uint32_t Under(HfMod* mod, const Call* c, float wider, HfFoundEntity* out, uint32_t most)
 {
     const Strike* s = &g_strikes[c->strike];
-    float half = 0.5f * (s->rounds != 0 ? c->length : (float)(s->bombs - 1) * s->row), ahead = s->near + half;
+    float half = 0.5f * (s->rounds != 0 ? c->length : (float)(c->bombs - 1) * s->row), ahead = s->near + half;
     const float centre[3] = {c->beacon[0] + ahead * c->hx, c->beacon[1] + ahead * c->hy, c->beacon[2]};
     return Look(mod, centre, half + s->side + 25.0f + wider, out, most);
 }

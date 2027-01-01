@@ -131,7 +131,7 @@ static void Grounded(float at[3]) { if (at[2] > 400.0f) at[2] -= 800.0f; } /* so
 /* Seconds until the countdown of a call that was just used ends. */
 static float Countdown(HfMod* mod, const Strike* s, float* slot)
 {
-    const float plain = s->call_in - AFTER_START;
+    const float plain = CallIn((int)(s - g_strikes)) - AFTER_START;
     const char* by = "the last one";
     float left = plain * g_stretch;
     *slot = SlotArrival(mod, s->type);
@@ -210,7 +210,7 @@ static void OnStratagem(HfMod* mod, const HfStratagemEvent* e, void* user)
         Grounded(beacon);
         for (int k = 0; k < 4; k++) if (g_begun[i][k].on && (first == NULL || g_begun[i][k].t > first->t)) first = &g_begun[i][k];
         if (first == NULL) { hf->log(mod, "%s: its beginning was missed", g_strikes[i].title); Start(mod, i, beacon, NOT_EARLY); return; }
-        float stretch = first->t / (g_strikes[i].call_in - AFTER_START);
+        float stretch = first->t / (CallIn((int)i) - AFTER_START);
         hf->log(mod, "%s: the countdown ended %.2f s after the use (taken as %.2f, x%.2f), and %.1f m from where the beacon was taken to be",
                 g_strikes[i].title, (double)first->t, (double)first->expected, (double)stretch, (double)Apart(beacon, first->beacon));
         if (stretch > 0.25f && stretch < 4.0f) g_stretch = stretch;
