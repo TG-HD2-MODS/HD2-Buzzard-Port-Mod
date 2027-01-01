@@ -2,7 +2,7 @@
 
 **Requires HellForge 0.5.0**, the stable release (mod SDK 20, game build 25480438). For HellForge 0.6.0-nightly.20261221 or newer, use Buzzard Port from this repository's `main` branch instead.
 
-Version 1.1. It does what Buzzard Port Version 1.1 for the nightly does. Its settings are now in the Vanilla Plus Megapack's Mod Options Menu, and the F7 screen is gone; what is new in 1.1 has been checked outside the game only. Tested in the game on HellForge 0.5.0 as Version 1.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage and Buzzard Rearm. The 200kg, 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
+Version 1.1. It does what Buzzard Port Version 1.1 for the nightly does. Its settings are now in the Vanilla Plus Megapack's Mod Options Menu, and the F7 screen is gone. Tested in the game on HellForge 0.5.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage, 200kg Bombing Run, Buzzard Rearm and (with Version 1.1) the settings menu. The 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
@@ -79,7 +79,7 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 
 ## Change them in the game
 
-**Needs the Vanilla Plus Megapack 0.2** (0.2.1 was checked), switched on beside this mod. Open the game's options and its MODS tab: "Buzzard strikes" and "Buzzard explosions" hold the settings. The megapack is not needed to play: without it every number stays as this mod has it. HellForge's own Vanilla Plus and megapack 0.1.1 have no way for other mods to add settings.
+**Needs the [Vanilla Plus Megapack for HellForge 0.5.0](https://www.nexusmods.com/helldivers2/mods/19228) 0.2** (tested with 0.2.8), switched on beside this mod. Open the game's options and its MODS tab: "Buzzard strikes" and "Buzzard explosions" hold the settings. The megapack is not needed to play: without it every number stays as this mod has it. HellForge's own Vanilla Plus and megapack 0.1.1 have no way for other mods to add settings.
 
 | Strike | Group | Fields |
 |---|---|---|
