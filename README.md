@@ -129,3 +129,7 @@ Nothing for now.
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
 strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
+
+## Using this
+
+If you want to use anything from this mod, code included, please give credit, and please don't take anything without permission or credit.
