@@ -1,52 +1,15 @@
-/* What a player can change on the mod's own screen (F7, panel.c; HellForge 0.5.0's editor takes no fields from mods): the strafing run's
- * length and duration, and each strike's explosion. The values are kept between games in a file of this mod's own, outside the mod's folder: a file in
- * there would count as a different mod in co-op. A strafing run's values are its thrower's and go with the call. The
- * explosions are the host's, in the mod's shared table. */
-#include <stdatomic.h>
-#include <stdlib.h>
+/* What a player can change, in the Vanilla Plus Megapack's Mod Options Menu (menu.c): the strafing run's length and
+ * duration, each strike's explosion, its number of bombs and its call-in time. The menu keeps the values between games, so
+ * this mod writes no file. A strafing run's values and the number of bombs are the thrower's and go with the call, and the
+ * call-in time is the thrower's too. The explosions are the host's, in the mod's shared table. */
 #include "port.h"
 #include "settings.h"
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 #define LOOK_EVERY 0.25f /* seconds */
 
 Group g_groups[GROUPS_MAX];
 int g_group_count;
 static int g_rows;
-
-/* ---- the file ------------------------------------------------------------------------------------------------ */
-#ifdef _WIN32
-typedef wchar_t PathChar;
-#define PATH_SIZE 400
-static int Path(PathChar* out, const PathChar* file) /* never logged: it holds the player's Windows name */
-{
-    PathChar base[PATH_SIZE - 64];
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, PATH_SIZE - 64);
-    if (n == 0 || n >= PATH_SIZE - 64) return 0;
-    _snwprintf(out, PATH_SIZE, L"%ls\\BuzzardPort", base);
-    CreateDirectoryW(out, NULL);
-    _snwprintf(out, PATH_SIZE, L"%ls\\BuzzardPort\\%ls", base, file);
-    return 1;
-}
-#define FILE_NAME L"settings.txt"
-#define FILE_NEW L"settings.new"
-#define Open(path, how) _wfopen(path, L##how)
-#define Replace(from, to) (MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING) != 0)
-#else /* the tests */
-typedef char PathChar;
-#define PATH_SIZE 400
-static int Path(PathChar* out, const PathChar* file)
-{
-    const char* base = getenv("LOCALAPPDATA");
-    return base != NULL && snprintf(out, PATH_SIZE, "%s/%s", base, file) < PATH_SIZE;
-}
-#define FILE_NAME "settings.txt"
-#define FILE_NEW "settings.new"
-#define Open(path, how) fopen(path, how)
-#define Replace(from, to) (rename(from, to) == 0)
-#endif
 
 static int Within(const Field* f, float v) { return v >= f->least && v <= f->most; } /* false for a NaN */
 
@@ -62,116 +25,13 @@ static int Fits(const Group* g, const float v[FIELDS])
     return inner <= outer;
 }
 
-static void Load(HfMod* mod)
-{
-    PathChar path[PATH_SIZE];
-    FILE* file = Path(path, FILE_NAME) ? Open(path, "r") : NULL;
-    char line[128], name[128];
-    int n = 0;
-    if (file == NULL) return;
-    while (fgets(line, sizeof line, file) != NULL)
-    {
-        char* is = strchr(line, '=');
-        if (is == NULL) continue;
-        *is = 0;
-        for (int i = 0; i < g_group_count; i++)
-            for (int k = 0; k < g_groups[i].count; k++)
-            {
-                Field* f = &g_groups[i].f[k];
-                snprintf(name, sizeof name, "%s.%s", g_groups[i].key, f->key);
-                float v = strtof(is + 1, NULL);
-                if (strcmp(name, line) || !Within(f, v)) continue;
-                f->value = v;
-                n++;
-            }
-    }
-    fclose(file);
-    for (int i = 0; i < g_group_count; i++)
-    {
-        Group* g = &g_groups[i];
-        float v[FIELDS] = {0};
-        for (int k = 0; k < g->count; k++) v[k] = g->f[k].value;
-        if (!Fits(g, v)) for (int k = 0; k < g->count; k++) g->f[k].value = g->f[k].base;
-    }
-    HF_API(mod)->log(mod, "settings: %d changed by the player", n);
-}
-
-/* Only what differs from the mod's own is written, so a later build's better numbers reach everybody who left them alone. */
-static int Save(void)
-{
-    PathChar path[PATH_SIZE], fresh[PATH_SIZE];
-    FILE* file = Path(path, FILE_NAME) && Path(fresh, FILE_NEW) ? Open(fresh, "w") : NULL;
-    if (file == NULL) return 0;
-    int ok = 1;
-    for (int i = 0; i < g_group_count; i++)
-        for (int k = 0; k < g_groups[i].count; k++)
-        {
-            const Field* f = &g_groups[i].f[k];
-            if (f->value != f->base) ok = fprintf(file, "%s.%s=%.9g\n", g_groups[i].key, f->key, (double)f->value) > 0 && ok;
-        }
-    return fclose(file) == 0 && ok && Replace(fresh, path);
-}
-
-/* ---- changes ------------------------------------------------------------------------------------------------- */
-/* The screen asks from the drawing thread and the tick answers: g_asked says whose turn it is. */
-static SettingsAsk g_ask;
-static atomic_int g_asked; /* 0: nobody's, 1: the tick's, 2: the answer is there */
-
-int SettingsAskNow(const SettingsAsk* ask)
-{
-    if (atomic_load(&g_asked) != 0) return 0;
-    g_ask = *ask;
-    atomic_store(&g_asked, 1);
-    return 1;
-}
-
-int SettingsAnswer(SettingsAsk* out)
-{
-    if (atomic_load(&g_asked) != 2) return 0;
-    *out = g_ask;
-    atomic_store(&g_asked, 0);
-    return 1;
-}
-
-const char* SettingsWrong(const Group* g, const float v[FIELDS])
-{
-    for (int k = 0; k < g->count; k++) if (!Within(&g->f[k], v[k])) return "out of range";
-    return Fits(g, v) ? NULL : "the full damage radius cannot be larger than the outer radius";
-}
-
-/* APPLY was pressed: all of the changes are taken, or none. */
-static void Apply(HfMod* mod)
-{
-    for (int i = 0; i < g_group_count; i++)
-    {
-        const char* wrong = g_ask.changed[i] ? SettingsWrong(&g_groups[i], g_ask.v[i]) : NULL;
-        if (wrong == NULL) continue;
-        g_ask.taken = 0;
-        snprintf(g_ask.answer, sizeof g_ask.answer, "%s: %s", g_strikes[g_groups[i].strike].title, wrong);
-        return;
-    }
-    for (int i = 0; i < g_group_count; i++)
-    {
-        Group* g = &g_groups[i];
-        const float* v = g_ask.v[i];
-        if (!g_ask.changed[i]) continue;
-        for (int k = 0; k < g->count; k++) g->f[k].value = v[k];
-        g->shared = 0;
-        HF_API(mod)->log(mod, "%s: %s set to %g %g %g %g", g_strikes[g->strike].title, g->title, (double)v[0], (double)v[1], (double)v[2], (double)v[3]);
-    }
-    g_ask.taken = 1;
-    const int saved = Save();
-    snprintf(g_ask.answer, sizeof g_ask.answer, saved ? "Applied and saved." : "Applied, but it could not be saved for your next game.");
-    if (!saved) HF_API(mod)->log(mod, "settings: not saved");
-}
-
 /* ---- the values ---------------------------------------------------------------------------------------------- */
 static void AddField(Group* g, const char* key, const char* title, const char* unit, float least, float most, float step, float base)
 {
     g->f[g->count++] = (Field){key, title, unit, least, most, step, base, base};
 }
 
-/* After the strikes: a group goes on the page of a stratagem that is there. */
+/* After the strikes, whose numbers are the ones to start from. */
 void SettingsAdd(const HfApi* hf, HfMod* mod)
 {
     static const char* const keys[STRIKE_COUNT] = {"mini_nuke_blast", "napalm_blast", "200kg_blast", "missile_blast", "round_blast", "smoke_blast", "gas_blast", "500kg_blast"};
@@ -187,12 +47,19 @@ void SettingsAdd(const HfApi* hf, HfMod* mod)
         *g = (Group){.strike = i, .key = keys[i], .title = i == STRIKE_STRAFE ? "Round burst" : "Explosion", .blast = 1};
         if (b.percent) AddField(g, "damage", "Damage, of the Eagle's", "%", 0.0f, 1000.0f, 5.0f, b.damage);
         else if (b.damage >= 0.0f) AddField(g, "damage", "Damage", "", 0.0f, 100000.0f, 10.0f, b.damage);
-        AddField(g, "inner_radius", "Full damage radius", "m", 0.0f, 100.0f, 0.5f, b.inner);
-        AddField(g, "outer_radius", "Outer radius", "m", 0.0f, 100.0f, 0.5f, b.outer);
-        AddField(g, "shockwave_radius", "Shockwave radius", "m", 0.0f, 150.0f, 0.5f, b.shockwave);
+        AddField(g, "inner_radius", "Full damage radius", "m", 0.0f, 100.0f, 0.1f, b.inner);
+        AddField(g, "outer_radius", "Outer radius", "m", 0.0f, 100.0f, 0.1f, b.outer);
+        AddField(g, "shockwave_radius", "Shockwave radius", "m", 0.0f, 150.0f, 0.1f, b.shockwave);
     }
-    Load(mod);
-    PanelAdd(hf, mod);
+    static const char* const calls[STRIKE_COUNT] = {"mini_nuke_call", "napalm_call", "200kg_call", "missile_call", "strafing_call", "smoke_call", "gas_call", "500kg_call"};
+    for (int i = 0; i < STRIKE_COUNT; i++)
+    {
+        Group* g = &g_groups[g_group_count++];
+        *g = (Group){.strike = i, .key = calls[i], .title = i == STRIKE_STRAFE ? "Call-in" : "Bombs and call-in"};
+        if (i == STRIKE_MISSILES) AddField(g, "bombs", "Bursts of 4 missiles", "", 1.0f, MAX_BURSTS, 1.0f, (float)g_strikes[i].bombs);
+        else if (i != STRIKE_STRAFE) AddField(g, "bombs", "Bombs dropped", "", 1.0f, MAX_BOMBS, 1.0f, (float)g_strikes[i].bombs);
+        AddField(g, "call_in", "Call-in time", "s", CALL_IN_LEAST, CALL_IN_MOST, 1.0f, g_strikes[i].call_in);
+    }
 }
 
 /* The explosions' rows are there, with the mod's own numbers in them. */
@@ -202,20 +69,36 @@ void SettingsRows(void)
     for (int i = 0; i < g_group_count; i++) g_groups[i].written = 0;
 }
 
-/* This player's strafing run, for a call about to go out. */
+/* A strike's group of bomb count and call-in time. NULL: not added yet. */
+static Group* CallGroup(int strike)
+{
+    for (int i = 0; i < g_group_count; i++) if (!g_groups[i].blast && g_groups[i].strike == strike && g_groups[i].f[g_groups[i].count - 1].key[0] == 'c') return &g_groups[i];
+    return NULL;
+}
+
+float CallIn(int strike)
+{
+    const Group* g = CallGroup(strike);
+    return g != NULL ? g->f[g->count - 1].value : g_strikes[strike].call_in;
+}
+
+/* This player's numbers, for a call about to go out. */
 void SettingsCall(Call* call)
 {
     Group* g = &g_groups[0];
+    const Group* own = CallGroup((int)call->strike);
+    call->bombs = call->strike == STRIKE_STRAFE ? 0 : own != NULL ? (uint32_t)(own->f[0].value + 0.5f) : (uint32_t)g_strikes[call->strike].bombs;
     call->length = call->duration = 0.0f;
     if (call->strike != STRIKE_STRAFE) return;
     call->length = g->used[0] = g->f[0].value;
     call->duration = g->used[1] = g->f[1].value;
 }
 
-/* Whether a call from another player holds a run that can be flown. */
+/* Whether a call from another player can be flown. */
 int SettingsSound(const Call* call)
 {
-    return call->strike != STRIKE_STRAFE || (Within(&g_groups[0].f[0], call->length) && Within(&g_groups[0].f[1], call->duration));
+    if (call->strike == STRIKE_STRAFE) return Within(&g_groups[0].f[0], call->length) && Within(&g_groups[0].f[1], call->duration);
+    return call->bombs >= 1 && call->bombs <= (call->strike == STRIKE_MISSILES ? MAX_BURSTS : MAX_BOMBS);
 }
 
 /* The host's explosion, when this machine has joined one. 0: there is none, or it makes no sense. */
@@ -234,12 +117,7 @@ void SettingsTick(HfMod* mod, float dt)
     static float wait;
     static uint32_t version;
     const HfApi* hf = HF_API(mod);
-    if (atomic_load(&g_asked) == 1)
-    {
-        Apply(mod);
-        atomic_store(&g_asked, 2);
-        wait = 0.0f;
-    }
+    MenuTick(mod, dt);
     if ((wait -= dt) > 0.0f) return;
     wait = LOOK_EVERY;
     HfSession s = {sizeof s};
@@ -253,6 +131,8 @@ void SettingsTick(HfMod* mod, float dt)
         if (g->blast && g_rows)
         {
             for (int k = 0; k < g->count; k++) v[k] = g->f[k].value;
+            const int first = g->count == FIELDS; /* a damage of its own comes before the radii */
+            if (v[first] > v[first + 1]) v[first] = v[first + 1];
             if (changed || s.role != HF_SESSION_HOST) g->shared = 0;
             if (s.role == HF_SESSION_HOST && !g->shared)
             {

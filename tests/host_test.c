@@ -54,7 +54,7 @@ static uint8_t pool[0xE5040 + 0x800 * 4];
 #define POOL_FLAG(i) (*(uint16_t*)(pool + 0x203C + (i) * 2))
 #define POOL_FLY(i) ((float*)(pool + 0x3040 + (i) * 0x70))
 #define POOL_KIND(i) (*(uint32_t*)(pool + 0xE5040 + (i) * 4))
-static float hits[64][3], hit_time[64];
+static float hits[512][3], hit_time[512];
 static float track[0x800][600][3]; /* where each missile was, tick by tick */
 static int tracked[0x800];
 static int n_hits, enemies;
@@ -78,75 +78,61 @@ static uint64_t Hash(const char* n) { return hf_wwise_id(n); }
 static int Load(HfMod* m, uint64_t p) { (void)m; (void)p; return HF_PACKAGE_RESIDENT; }
 static void Session(HfMod* m, HfSession* s) { (void)m; s->role = role; }
 static int Send(HfMod* m, uint64_t to, const void* d, uint32_t n) { (void)m; (void)to; CHECK(n == sizeof last_sent); memcpy(&last_sent, d, n); sent++; return 0; }
-/* the settings screen: what it drew last, and a player who clicks on what it says and types */
-static HfScreen screen;
-static struct { char text[128]; float x, y; } drawn[256];
-static int n_drawn;
-static int AddScreen(HfMod* m, const HfScreen* s) { (void)m; CHECK(s->size == sizeof *s && s->key == 0x76 && s->flags == HF_SCREEN_MODAL && s->draw != NULL); screen = *s; return 1; }
-static void DrawRect(float a, float b, float c, float d, HfColour f, HfColour o, float t) { (void)f; (void)o; (void)t; CHECK(a < c && b < d && a >= 0 && b >= 0 && c <= 1920 && d <= 1080); }
-static void DrawCircle(float a, float b, float c, HfColour f, HfColour o, float t) { (void)a; (void)b; (void)c; (void)f; (void)o; (void)t; }
-static float DrawText_(float x, float y, const char* t, float size, uint32_t face, uint32_t align, HfColour c)
+/* the megapack's Mod Options Menu: what was registered, and the numbers a player left there */
+typedef struct FakeSpec { const char* type; const char* label; const char* mod; const char* mod_id; const char* description; const char* const* choices;
+    int32_t count, has_default; double def; int32_t has_min, has_max, has_step, pad; double min, max, step; int32_t flags, pad2; } FakeSpec;
+static struct { char id[80]; double value; } menu[80];
+static int n_menu, menu_there, menu_not_yet = 1; /* the first option is refused once, as a pack not up yet would */
+static int MenuRegister(const char* id, const FakeSpec* s, const char** error)
 {
-    (void)size; (void)face; (void)align; (void)c;
-    CHECK(n_drawn < 256 && strlen(t) < sizeof drawn[0].text);
-    snprintf(drawn[n_drawn].text, sizeof drawn[0].text, "%s", t);
-    drawn[n_drawn].x = x; drawn[n_drawn++].y = y;
-    return 1.0f;
+    CHECK(!strcmp(s->type, "slider") && strlen(s->mod) <= 40 && strlen(s->mod_id) <= 64 && strlen(s->label) <= 64 && s->min < s->max && s->step > 0 && s->def >= s->min && s->def <= s->max);
+    CHECK(fabs(remainder(s->def - s->min, s->step)) < 1e-3); /* on a step, or the pack moves it */
+    if (menu_not_yet) { menu_not_yet = 0; *error = "not running"; return 0; }
+    int i = 0;
+    while (i < n_menu && strcmp(menu[i].id, id)) i++;
+    if (i == n_menu)
+    {
+        snprintf(menu[i].id, sizeof menu[i].id, "%s", id);
+        menu[n_menu++].value = s->def;
+        if (!strcmp(id, "tg.buzzard_port/missile_blast.outer_radius")) menu[i].value = 9.0; /* saved from the last game */
+        if (!strcmp(id, "tg.buzzard_port/strafing_run.length")) menu[i].value = 9999.0;
+    }
+    return 1;
 }
-static int Frame(const HfInput* in)
+static int MenuGet(const char* id, double* v) { for (int i = 0; i < n_menu; i++) if (!strcmp(menu[i].id, id)) { *v = menu[i].value; return 1; } return 0; }
+const void* test_vpm_mom_api(void)
 {
-    static const HfDraw draw = {.size = sizeof draw, .width = 1920, .height = 1080, .pixels = 1, .rect = DrawRect, .circle = DrawCircle, .text = DrawText_};
-    n_drawn = 0;
-    return screen.draw(screen.user, &draw, in, 1.0f / 60.0f);
+    static const struct { uint32_t version, size, spec_size, reserved; void *a, *b, *c, *d, *e; } api_ =
+        {1, 56, 112, 64, (void*)MenuRegister, (void*)MenuGet, NULL, NULL, NULL};
+    return menu_there ? &api_ : NULL;
 }
-static int Drawn(int from, const char* text) { for (int i = from; i < n_drawn; i++) if (!strcmp(drawn[i].text, text)) return i; return -1; }
-static int Says(const char* part) { HfInput in = {.size = sizeof in}; Frame(&in); for (int i = 0; i < n_drawn; i++) if (strstr(drawn[i].text, part) != NULL) return 1; return 0; }
-static void Click(int i)
-{
-    CHECK(i >= 0);
-    if (i < 0) return;
-    HfInput in = {.size = sizeof in, .x = drawn[i].x, .y = drawn[i].y, .down = HF_MOUSE_LEFT, .pressed = HF_MOUSE_LEFT};
-    Frame(&in);
-    in.down = in.pressed = 0;
-    Frame(&in);
-}
-static void Press(uint32_t key) { HfInput in = {.size = sizeof in, .keys = {key}, .key_count = 1}; Frame(&in); }
 static int GroupAt(int strike, const char* key)
 {
     for (int i = 0; i < g_group_count; i++) if (g_groups[i].strike == strike && (key == NULL || !strcmp(g_groups[i].key, key))) return i;
     CHECK(!"the group is there");
     return 0;
 }
-static void Type(int g, const char* key, double v)
-{
-    int k = 0, at;
-    char text[32];
-    while (k < g_groups[g].count && strcmp(g_groups[g].f[k].key, key)) k++;
-    CHECK(k < g_groups[g].count);
-    at = Drawn(Drawn(0, g_groups[g].title), g_groups[g].f[k].title);
-    CHECK(at >= 0 && !strcmp(drawn[Drawn(at, "+")].text, "+"));
-    Click(Drawn(at, "+") + 1); /* the number is drawn after its buttons */
-    snprintf(text, sizeof text, "%g", v);
-    for (const char* c = text; *c != 0; c++) Press(*c == '.' ? 0xBEu : (uint32_t)*c);
-    Press(0x0D);
-}
 static void Run(float seconds);
-/* One or two fields of one strike, and APPLY. 1: taken. */
+static void Pick(int g, const char* key, double v)
+{
+    char id[80];
+    snprintf(id, sizeof id, "tg.buzzard_port/%s.%s", g_groups[g].key, key);
+    for (int i = 0; i < n_menu; i++) if (!strcmp(menu[i].id, id)) { menu[i].value = v; return; }
+    CHECK(!"the option is in the menu");
+}
+static float Now(int g, const char* key)
+{
+    for (int k = 0; k < g_groups[g].count; k++) if (!strcmp(g_groups[g].f[k].key, key)) return g_groups[g].f[k].value;
+    CHECK(!"the field is there");
+    return 0.0f;
+}
+/* One or two numbers of one strike, set in the menu. 1: the mod has taken them. */
 static int Edit(int g, const char* a, double x, const char* b, double y)
 {
-    HfInput in = {.size = sizeof in};
-    screen.opened(screen.user, 1);
-    Frame(&in);
-    Click(Drawn(0, g_strikes[g_groups[g].strike].title));
-    Type(g, a, x);
-    if (b != NULL) Type(g, b, y);
-    Click(Drawn(0, "APPLY (F9)"));
-    Run(1.0f / 60.0f);
-    const int taken = Says("Applied and saved.");
-    in.closing = 1;
-    CHECK(Frame(&in) == 0);
-    screen.opened(screen.user, 0);
-    return taken;
+    Pick(g, a, x);
+    if (b != NULL) Pick(g, b, y);
+    Run(0.6f);
+    return Now(g, a) == (float)x && (b == NULL || Now(g, b) == (float)y);
 }
 static struct { float v[4]; int on, sets; } table[STRIKE_COUNT]; /* the host's table */
 static int ShareSet(HfMod* m, uint64_t k, const void* v, uint32_t n) { (void)m; CHECK(role == HF_SESSION_HOST && k < STRIKE_COUNT && n == 16); memcpy(table[k].v, v, 16); table[k].on = 1; table[k].sets++; return 0; }
@@ -511,9 +497,9 @@ static int missed; /* the start of a call is not seen */
 static void Throw(uint32_t strike, float x, float y, float z)
 {
     for (uint32_t i = 0; i < SLOTS; i++) if (SLOT_TYPE(i) == g_strikes[strike].type) SLOT_USES(i)--;
-    const float countdown = (g_strikes[strike].call_in - 0.95f) * modifier;
+    const float countdown = (CallIn((int)strike) - 0.95f) * modifier;
     for (uint32_t i = 0; i < SLOTS; i++)
-        if (SLOT_TYPE(i) == g_strikes[strike].type && slot_says != 0.0f) SLOT_ARRIVAL(i) = game_clock.now + (uint64_t)((g_strikes[strike].call_in - 0.95f) * slot_says * 1e6f);
+        if (SLOT_TYPE(i) == g_strikes[strike].type && slot_says != 0.0f) SLOT_ARRIVAL(i) = game_clock.now + (uint64_t)((CallIn((int)strike) - 0.95f) * slot_says * 1e6f);
     const float at[3] = {x, y, z};
     helldiver_at[0] = x + 1.0f; helldiver_at[1] = y; helldiver_at[2] = z;
     uint32_t use[3] = {g_strikes[strike].type, 31, 55};
@@ -690,7 +676,7 @@ int main(void)
     api.load_package = Load; api.session = Session; api.send = Send; api.read = Read; api.module_base = Base; api.spawn_projectile = Shoot;
     api.spawn_explosion = Blast; api.function = Function; api.hook_function = Hook; api.global = Global;
     MakeExe();
-    api.hook_ex = HookAt; api.code_matches = CodeMatches; api.write = Write; api.add_screen = AddScreen; api.share_set = ShareSet; api.share_get = ShareGet;
+    api.hook_ex = HookAt; api.code_matches = CodeMatches; api.write = Write; api.share_set = ShareSet; api.share_get = ShareGet;
     api.game_state = GameState;
     static void* gui_api[3] = {NULL, NULL, gui};
     gui[125] = (void*)(exe_image + 0x20);
@@ -717,13 +703,9 @@ int main(void)
     voice_missing = getenv("NO_VOICE") != NULL; /* the live game's voices are not there: all else goes on */
     char settings[400];
     snprintf(settings, sizeof settings, "%s/settings.txt", getenv("LOCALAPPDATA"));
-    FILE* old = fopen(settings, "w"); /* from the last game: one good line and some that are not */
-    fputs("missile_blast.outer_radius=9\nstrafing_run.length=9999\nstrafing_run.duration=nan\nnapalm_blast.inner_radius=50\nnonsense\nround_blast.damage\n", old);
-    fclose(old);
+    menu_there = 1;
     no_activate = getenv("NO_ACTIVATE") != NULL; /* the hook that keeps a jet from being sent is not in: they must stay orbitals */
     CHECK(hellforge_mod_init(&api, MOD) == 0);
-    CHECK(g_groups[GroupAt(STRIKE_MISSILES, NULL)].f[2].value == 9.0f);
-    CHECK(g_groups[GroupAt(STRIKE_NAPALM, NULL)].f[1].value == 1.6f);
     damage[13].standard_damage = 1500; damage[13].durable_damage = 1400; /* the Eagle 500kg's, as copied */
     /* the W.A.S.P.'s row as it is known: that is what lets the live sounds be written */
     *(uint64_t*)((uint8_t*)&blast[4] + 0x38) = 0x74CEB90B77ECB16Cull;
@@ -747,6 +729,7 @@ int main(void)
     gui[125] = (void*)TextOfId; /* HellForge's own lookup is in, which is outside the exe */
     Run(0.5f);
     CHECK(hooked_at == 3);
+    CHECK(Now(GroupAt(STRIKE_MISSILES, NULL), "outer_radius") == 9.0f && Now(GroupAt(STRIKE_STRAFE, "strafing_run"), "length") == 80.0f);
     CHECK(strat[0].call_in_time == 10.0f && strat[1].call_in_time == 11.0f && strat[STRIKE_COUNT].delivery == 7 && strat[STRIKE_COUNT].type == REARM && strat[STRIKE_COUNT].cooldown == (SHIP_UPGRADES ? 240.0f : 300.0f));
     CHECK(SLOTS == 3);
     SLOT_USES(1)--; /* aboard the ship: no Rearm is offered, whatever the slots say */
@@ -1023,17 +1006,18 @@ int main(void)
         CHECK(lowest > 50.0f);
     }
 
-    puts("-- the settings screen: the run's length and duration are the next call's, on the strike's page, and go to the other players");
-    CHECK(g_group_count == 8);
+    puts("-- the menu: the run's length and duration are the next call's, on the strike's page, and go to the other players");
+    CHECK(g_group_count == 16);
     int run = GroupAt(STRIKE_STRAFE, "strafing_run");
     CHECK(g_groups[run].count == 2 && g_groups[run].f[0].value == 80.0f && g_groups[run].f[1].base == 1.0f && g_groups[run].used[0] == 80.0f);
     CHECK(!strcmp(g_groups[GroupAt(STRIKE_STRAFE, "round_blast")].title, "Round burst"));
-    CHECK(!Edit(run, "length", 1000, NULL, 0) && !Edit(run, "duration", 0.1, NULL, 0) && !Edit(run, "length", 80, NULL, 0)); /* too far, too short, no change */
+    CHECK(!Edit(run, "length", 1000, NULL, 0) && !Edit(run, "duration", 0.1, NULL, 0)); /* too far, too short */
+    CHECK(Edit(run, "length", 80, "duration", 1));
     CHECK(g_groups[run].f[0].value == 80.0f && g_groups[run].f[1].value == 1.0f);
     for (size_t i = 0; i < sizeof runs / sizeof runs[0]; i++)
     {
         const float length = runs[i][0], duration = runs[i][1];
-        CHECK(Edit(run, "duration", (double)duration, "length", (double)length) == (i != 0)); /* the first is what it is already */
+        CHECK(Edit(run, "duration", (double)duration, "length", (double)length));
         role = i % 2 == 0 ? HF_SESSION_HOST : HF_SESSION_SOLO;
         before = shots;
         Throw(STRIKE_STRAFE, 100.0f, 90.0f, 10.0f);
@@ -1073,14 +1057,15 @@ int main(void)
         if (i == 0) CHECK(landing[shots - 1].p[1] > 90.0f + 190.0f);
     }
 
-    puts("-- the settings screen: an explosion changes at once; a joined player has the host's, and their own again after");
+    puts("-- the menu: an explosion changes at once; a joined player has the host's, and their own again after");
     int big = GroupAt(STRIKE_500KG, NULL), nuke = GroupAt(STRIKE_NUKE, NULL);
     int gas = GroupAt(STRIKE_GAS, NULL);
     HfExplosionSettings* nuke_row = (HfExplosionSettings*)BlastRow(g_strikes[STRIKE_NUKE].blast), * big_row = (HfExplosionSettings*)BlastRow(g_strikes[STRIKE_500KG].blast);
     CHECK(g_groups[nuke].f[0].base == 10000.0f && g_groups[nuke].f[1].base == 17.0f && g_groups[gas].count == 3);
     CHECK(g_groups[nuke].used[0] == 10000.0f && g_groups[nuke].used[3] == 45.0f && damage[13].standard_damage == 1500 && damage[13].durable_damage == 1400);
-    CHECK(!Edit(nuke, "inner_radius", 30, NULL, 0)); /* past the outer one */
-    CHECK(nuke_row->inner_radius == 17.0f);
+    CHECK(Edit(nuke, "inner_radius", 30, NULL, 0)); /* past the outer one: held to it */
+    Run(1);
+    CHECK(nuke_row->inner_radius == 25.0f && g_groups[nuke].used[1] == 25.0f);
     CHECK(Edit(nuke, "inner_radius", 30, "outer_radius", 40) && Edit(big, "damage", 200, NULL, 0) && Edit(gas, "outer_radius", 20, NULL, 0));
     Run(1);
     CHECK(nuke_row->inner_radius == 30.0f && nuke_row->outer_radius == 40.0f && nuke_row->shockwave_radius == 45.0f && damage[2].standard_damage == 10000);
@@ -1101,14 +1086,50 @@ int main(void)
     Run(1);
     CHECK(nuke_row->inner_radius == 30.0f && damage[13].standard_damage == 3000);
 
-    puts("-- the file holds only what was changed");
+    puts("-- the number of bombs and the call-in time are the thrower's");
     {
-        char text[400];
-        FILE* file = fopen(settings, "r");
-        size_t n = file != NULL ? fread(text, 1, sizeof text - 1, file) : 0;
-        text[n] = 0;
-        if (file != NULL) fclose(file);
-        CHECK(!strcmp(text, "mini_nuke_blast.inner_radius=30\nmini_nuke_blast.outer_radius=40\nmissile_blast.outer_radius=9\ngas_blast.outer_radius=20\n500kg_blast.damage=200\n"));
+        int five = GroupAt(STRIKE_500KG, NULL) , calls = 0, boom = 0, missiles = 0;
+        for (int i = 0; i < g_group_count; i++)
+        {
+            if (g_groups[i].blast || g_groups[i].strike != STRIKE_500KG) continue;
+            calls = i;
+        }
+        for (int i = 0; i < g_group_count; i++) if (!g_groups[i].blast && g_groups[i].strike == STRIKE_MISSILES) missiles = i;
+        (void)five; (void)boom;
+        CHECK(Edit(calls, "bombs", 3, "call_in", 20) && !Edit(calls, "bombs", 51, NULL, 0) && !Edit(missiles, "bombs", 17, NULL, 0));
+        CHECK(Edit(calls, "bombs", 3, "call_in", 20));
+        Call mine = {.strike = STRIKE_500KG};
+        SettingsCall(&mine);
+        CHECK(mine.bombs == 3 && CallIn(STRIKE_500KG) == 20.0f && CallIn(STRIKE_NUKE) == 10.0f && SettingsSound(&mine));
+        CHECK(((HfStratagemSettings*)StratRow(g_strikes[STRIKE_500KG].type))->call_in_time == 20.0f);
+        mine.bombs = 0; CHECK(!SettingsSound(&mine));
+        mine.bombs = 51; CHECK(!SettingsSound(&mine));
+        mine.strike = STRIKE_MISSILES; mine.bombs = 17; CHECK(!SettingsSound(&mine));
+        /* thrown with them: three bombs after a countdown of 20 s, then fifty, and the most missiles after the least call-in */
+        static const struct { StrikeId strike; int number, seconds, shots; } thrown[] = {{STRIKE_500KG, 3, 20, 3}, {STRIKE_500KG, 50, 5, 50}, {STRIKE_MISSILES, 16, 5, 64}, {STRIKE_NUKE, 4, 10, 4}};
+        role = HF_SESSION_SOLO;
+        for (size_t i = 0; i < sizeof thrown / sizeof thrown[0]; i++)
+        {
+            int of = 0;
+            for (int k = 0; k < g_group_count; k++) if (!g_groups[k].blast && g_groups[k].strike == (int)thrown[i].strike) of = k;
+            CHECK(Edit(of, "bombs", thrown[i].number, "call_in", thrown[i].seconds));
+            SLOTS = 3; SLOT_TYPE(1) = g_strikes[thrown[i].strike].type; SLOT_USES(1) = 1;
+            listeners[HF_ON_WEAPON](MOD, &holds.info, NULL);
+            before = shots;
+            const float started = now_s;
+            Throw(thrown[i].strike, 60.0f, 50.0f, 12.0f);
+            Run((float)thrown[i].seconds + 40.0f);
+            printf("  %s: %d asked, %d sent down, the first %.1f s after the throw\n", g_strikes[thrown[i].strike].title, thrown[i].number, shots - before,
+                   shots > before ? (double)(shot_time[before] - started) : 0.0);
+            CHECK(shots - before == thrown[i].shots && units == destroyed && playing == 0);
+            CHECK(shot_time[before] - started > (float)thrown[i].seconds - 5.0f && shot_time[before] - started < (float)thrown[i].seconds + 2.0f);
+        }
+        SLOT_TYPE(1) = g_strikes[0].type;
+        static const StrikeId back[] = {STRIKE_500KG, STRIKE_MISSILES, STRIKE_NUKE}; /* the mod's own numbers again */
+        for (size_t i = 0; i < 3; i++)
+            for (int k = 0; k < g_group_count; k++)
+                if (!g_groups[k].blast && g_groups[k].strike == (int)back[i]) CHECK(Edit(k, "bombs", g_groups[k].f[0].base, "call_in", g_groups[k].f[1].base));
+        Run(30);
     }
 
     HfStateEvent over = {{sizeof over, HF_ON_MISSION_END, 0}};
@@ -1151,7 +1172,7 @@ int main(void)
     puts("-- another player's call with a long countdown waits here too");
     blasts_before = blasts;
     began = now_s;
-    Call late = {.strike = STRIKE_NUKE, .beacon = {60.0f, 50.0f, 12.0f}, .hx = 1.0f, .clock = -13.5f};
+    Call late = {.strike = STRIKE_NUKE, .beacon = {60.0f, 50.0f, 12.0f}, .hx = 1.0f, .clock = -13.5f, .bombs = 1};
     memcpy(m.data, &late, sizeof late);
     listeners[HF_ON_MESSAGE](MOD, &m.info, NULL);
     Run(24);

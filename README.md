@@ -1,13 +1,13 @@
-# Buzzard 0.5.0 Port (Version 1.0)
+# Buzzard 0.5.0 Port (Version 1.1)
 
 **Requires HellForge 0.5.0**, the stable release (mod SDK 20, game build 25480438). For HellForge 0.6.0-nightly.20261221 or newer, use Buzzard Port from this repository's `main` branch instead.
 
-Version 1.0. It does everything Buzzard Port Version 1.0 for the nightly does. Tested in the game on HellForge 0.5.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage and Buzzard Rearm. The 200kg, 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
+Version 1.1. It does what Buzzard Port Version 1.1 for the nightly does. Its settings are now in the Vanilla Plus Megapack's Mod Options Menu, and the F7 screen is gone; what is new in 1.1 has been checked outside the game only. Tested in the game on HellForge 0.5.0 as Version 1.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage and Buzzard Rearm. The 200kg, 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
 its guns, its engine glow, its sounds and its textures are read from your own up to date HELLDIVERS 2 in Steam when HellForge builds the mod, and its
-pilot's voice as the game starts, so none of them are in this repository. It takes the place of Buzzard Port: they share an id, so install one of the two, and your settings carry over.
+pilot's voice as the game starts, so none of them are in this repository. It takes the place of Buzzard Port: they share an id, so install one of the two.
 
 ## Install
 
@@ -79,17 +79,22 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 
 ## Change them in the game
 
-Press F7 in the game and pick a strike on the left. Click a number and type, or use - and +, the mouse wheel or the arrow keys. Then press F9 or APPLY. FIRST NUMBERS puts a strike's own back.
-HellForge 0.5.0's editor takes no fields from mods, so they have this screen of their own. HellForge's own fields for the strikes are still in its editor (F8).
+**Needs the Vanilla Plus Megapack 0.2** (0.2.1 was checked), switched on beside this mod. Open the game's options and its MODS tab: "Buzzard strikes" and "Buzzard explosions" hold the settings. The megapack is not needed to play: without it every number stays as this mod has it. HellForge's own Vanilla Plus and megapack 0.1.1 have no way for other mods to add settings.
 
 | Strike | Group | Fields |
 |---|---|---|
 | Heavy Strafing Run | Strafing run | Length (20 to 300 m, 80 at first), Attack duration (0.5 to 3 s, 1 at first) |
+| Every strike but the strafing run | Bombs and call-in | Bombs dropped (1 to 50), Call-in time (5 to 60 s). The Pursuit Missile Strike has bursts of 4 missiles in place of bombs (1 to 16). |
+| Heavy Strafing Run | Call-in | Call-in time (5 to 60 s) |
 | Every strike but smoke | Explosion (Round burst on the strafing run) | Damage, full damage radius, outer radius, shockwave radius. The gas has no damage field, and the 500kg's is a percentage of the Eagle's. |
 
 - The strafing run's guns keep their rate of fire, so firing for longer means more rounds (50 a second), and a longer line spreads them further apart. The gun sound is a recording of one second, however long the run is.
 - A strafing run's changes count from your next call. An explosion's count at once. A bigger explosion reaches further but looks the same.
-- They are kept for your next games.
+- More bombs make a longer line, at the same distance between them; more mini-nukes land 25 m apart.
+- With a call-in time longer than its own, the aircraft still arrives as it usually does, near the end. With a shorter one the fly-by sound comes late, as it cannot start before the call.
+- The menu keeps them for your next games. This mod writes no file. Settings made with Version 1.0's F7 screen are not carried over, and its folder in `userdata\environment\Local\BuzzardPort` can be deleted.
+- A full damage radius larger than the outer radius counts as the outer radius.
+- In co-op the number of bombs and the call-in time are the caller's.
 - In co-op a strafing run flies as the player who called it has set it, and the explosions are the host's.
 
 ## What is the live game's and what is not
@@ -120,4 +125,4 @@ Nothing for now.
 ## Building and tests
 
 `tests/run.sh <HellForge>/native/mod-sdk` compiles the code with warnings as errors and runs it against a stand-in for HellForge and the game: every
-strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, the settings screen, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.
+strike, the pilot's lines from a voice archive of its own making, the rearm, the shared cooldown, the settings menu, missions with longer and shorter countdowns, a joined player and a mission that ends in the middle of a strike. `tests/voice_check.c` checks the pilot's lines against the live game's own files. `tools/make_doors.py` writes the bay doors' animation.

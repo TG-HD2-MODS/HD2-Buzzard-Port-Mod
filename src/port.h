@@ -8,7 +8,7 @@
  *   antiair.c  what the stratagem list shows near an Anti-Air Emplacement, for the log
  *   voice.c    the pilot on the radio: his lines, read from the live game (voicebank.c), and when he says them
  *   settings.c what a player can change, where it is kept, and whose counts in co-op
- *   panel.c    the screen it is changed on (F7)
+ *   menu.c     the same in the Vanilla Plus Megapack's Mod Options Menu
  *   older.c    what HellForge 0.5.0 does not have: hooks by address, the entities near a point, effects, the game's texts */
 #pragma once
 #include <math.h>
@@ -19,7 +19,7 @@
 #include "assets.h"
 #include "older.h"
 
-#define PORT_VERSION "Version 1.0"
+#define PORT_VERSION "Version 1.1"
 
 /* 0: the uses and times of a ship with no upgrades. 1: with the ship modules that change the Buzzard in the live game
  * (one more use of each strike, half the Mini-Nuke's cooldown, a rearm of 240 s in place of 300 s). */
@@ -28,11 +28,14 @@
 #endif
 
 #define AFTER_START 0.95f    /* seconds of the countdown gone when the game counts the use */
+#define CALL_IN_LEAST 5.0f   /* a call-in time a player can choose: the first bomb leaves the aircraft 3.2 s before it ends */
+#define CALL_IN_MOST 60.0f
 
 /* Every time below is on the call's own clock, in seconds: 0 is the moment the beacon's countdown ends. */
 #define GONE_AFTER 1000.0f   /* metres past the beacon it is taken away at */
 #define BAY_DROP 1.0f        /* metres from the aircraft's origin down to where a bomb is let go */
-#define MAX_BOMBS 25
+#define MAX_BOMBS 50
+#define MAX_BURSTS 16     /* cases of missiles: four each, and MAX_SHOTS is room for two strikes of these */
 
 #define ROW_LIST 0x37CB600u /* game.dll: the vanilla stratagems' rows, by type */
 #define ROW_SIZE 400u
@@ -71,6 +74,7 @@ typedef struct Call
     float beacon[3], hx, hy; /* hx, hy: the unit direction of the flight, from the thrower to the beacon */
     float clock;             /* what the call's clock says as this is sent */
     float length, duration;  /* a strafing run's: the metres along the ground its rounds cover, and the seconds it fires for */
+    uint32_t bombs;          /* the thrower's number of them (of cases, for missiles); 0 on a strafing run */
 } Call;
 
 /* The strafing run: what it is if the player does not change it, and how far they can. */
@@ -182,6 +186,7 @@ void SettingsRows(void);
 void SettingsTick(HfMod* mod, float dt);
 void SettingsCall(Call* call);
 int SettingsSound(const Call* call);
+float CallIn(int strike); /* the countdown the player has chosen, in seconds */
 
 /* main.c */
 int IsHost(HfMod* mod);

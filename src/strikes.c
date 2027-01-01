@@ -69,7 +69,8 @@
  * apart as leaves no gap between their blasts; the recording had the napalm's closer together along the line. */
 Strike g_strikes[STRIKE_COUNT] = {
     [STRIKE_NUKE] = {.title = "Buzzard Mini-Nuke Strike", .uses = NUKE_USES, .cooldown = NUKE_COOLDOWN, .call_in = 10.0f, .linger = 1.0f,
-                     .height = 170.0f, .speed = 170.0f, .over = -2.0f, .bombs = 1, .release = -2.07f, .land = -NUKE_FUSE, .fuse = NUKE_FUSE,
+                     .height = 170.0f, .speed = 170.0f, .over = -2.0f, .bombs = 1, .release = -2.07f, .release_step = 0.15f,
+                     .land = -NUKE_FUSE, .land_step = 0.25f, .near = 0.0f, .row = 25.0f, .fuse = NUKE_FUSE,
                      .flyby = SOUND_FLYBY_START, .flyby_stop = SOUND_FLYBY_STOP, .incoming = SOUND_NUKE_FALLING, .incoming_at = -NUKE_FUSE - 4.2f},
     [STRIKE_NAPALM] = {.title = "Buzzard Napalm Barrage", .uses = NAPALM_USES, .cooldown = 45.0f, .call_in = 11.0f, .linger = 2.5f,
                        .height = 200.0f, .speed = 110.0f, .over = -0.3f, .bombs = 25, .release = -3.2f, .release_step = 0.03f,
@@ -547,9 +548,10 @@ static void BeaconRows(HfMod* mod)
             memset((uint8_t*)row + ROW_LINE, 0, sizeof line);
             StrikeAsEagle(mod, s->type);
         }
-        if (row->call_in_time == s->call_in) continue;
-        hf->log(mod, "%s: beacon %.1f s and %.1f s after it, now %.1f s", s->title, (double)row->call_in_time, (double)row->linger, (double)s->call_in);
-        row->call_in_time = s->call_in;
+        const float call_in = CallIn(i);
+        if (row->call_in_time == call_in) continue;
+        hf->log(mod, "%s: beacon %.1f s and %.1f s after it, now %.1f s", s->title, (double)row->call_in_time, (double)row->linger, (double)call_in);
+        row->call_in_time = call_in;
         row->linger = s->linger;
     }
 }
@@ -597,7 +599,7 @@ static void HoldPackages(HfMod* mod, float dt)
 typedef struct Sortie { int active, next; Call call; } Sortie; /* the call's clock runs on in it */
 static Sortie g_sorties[8];
 typedef struct Fuse { int active; uint32_t strike; float t, at[3]; } Fuse; /* a bomb lying in the ground */
-static Fuse g_fuses[24];
+static Fuse g_fuses[64];
 static struct { int on, strike; float t, expected, at[3]; } g_check[STRIKE_COUNT]; /* where a call's first bomb is due, for the log */
 
 void StrikesClear(void)
@@ -810,7 +812,7 @@ static int FireRound(HfMod* mod, const Sortie* s)
 static int Shots(const Call* c)
 {
     const Strike* s = &g_strikes[c->strike];
-    return s->rounds != 0 ? StrafeOf(c).rounds : s->bombs * (s->split != 0 ? s->split : 1);
+    return s->rounds != 0 ? StrafeOf(c).rounds : (int)c->bombs * (s->split != 0 ? s->split : 1);
 }
 static int Next(HfMod* mod, const Sortie* s)
 {

@@ -264,7 +264,7 @@ static void MoveBombs(HfMod* mod, const Engine* e, Bomber* b)
     const Strike* s = &g_strikes[b->call.strike];
     float now = b->call.clock;
     if (now < s->release || !(e->can(UNIT_TYPE, BOMB_UNIT) & 0xFF)) return;
-    for (int i = 0; i < s->bombs; i++)
+    for (int i = 0; i < (int)b->call.bombs; i++)
     {
         Bomb* bomb = &b->bombs[i];
         Fall f;
@@ -313,7 +313,7 @@ void BombLanded(HfMod* mod, uint32_t strike, const float at[3])
     {
         Bomber* b = &g_bombers[i];
         if (!b->active || b->call.strike != strike || g_strikes[strike].split != 0) continue; /* a case is gone as it opens */
-        for (int n = 0; n < g_strikes[strike].bombs; n++)
+        for (int n = 0; n < (int)b->call.bombs; n++)
         {
             Fall f;
             if (b->bombs[n].unit == 0) continue;
