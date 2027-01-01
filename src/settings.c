@@ -1,9 +1,15 @@
-/* What a player can change, in the Vanilla Plus Megapack's Mod Options Menu (menu.c): the strafing run's length and
- * duration, each strike's explosion, its number of bombs and its call-in time. The menu keeps the values between games, so
- * this mod writes no file. A strafing run's values and the number of bombs are the thrower's and go with the call, and the
- * call-in time is the thrower's too. The explosions are the host's, in the mod's shared table. */
+/* What a player can change: the strafing run's length and duration, each strike's explosion, its number of bombs and its
+ * call-in time. In the Vanilla Plus Megapack's Mod Options Menu (menu.c), which keeps the values between games, or in
+ * .settings.txt in the mod's folder, which comes with the mod and is read as the game starts. The mod only reads it. Its
+ * name starts with a dot so that HellForge leaves it out of what co-op compares. A number changed in the menu counts over
+ * the file. A strafing run's values and the number of bombs are the thrower's and go with the call, and the call-in time is
+ * the thrower's too. The explosions are the host's, in the mod's shared table. */
+#include <stdlib.h>
 #include "port.h"
 #include "settings.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define LOOK_EVERY 0.25f /* seconds */
 
@@ -29,6 +35,53 @@ static int Fits(const Group* g, const float v[FIELDS])
 static void AddField(Group* g, const char* key, const char* title, const char* unit, float least, float most, float step, float base)
 {
     g->f[g->count++] = (Field){key, title, unit, least, most, step, base, base};
+}
+
+/* ---- the file ------------------------------------------------------------------------------------------------ */
+static FILE* OpenSettings(const char* folder) /* the path is never logged: it may hold the player's Windows name */
+{
+#ifdef _WIN32
+    wchar_t path[1024];
+    if (folder == NULL || MultiByteToWideChar(CP_UTF8, 0, folder, -1, path, 1000) == 0) return NULL;
+    wcscat(path, L"\\.settings.txt");
+    return _wfopen(path, L"r");
+#else /* the tests */
+    char path[1024];
+    if (folder == NULL || snprintf(path, sizeof path, "%s/.settings.txt", folder) >= (int)sizeof path) return NULL;
+    return fopen(path, "r");
+#endif
+}
+
+/* Lines of "group.field=number", spaces allowed. Anything else, or a number out of range, is passed over. */
+static void Load(const HfApi* hf, HfMod* mod)
+{
+    FILE* file = OpenSettings(hf->mod_folder(mod));
+    char line[160], name[128];
+    int n = 0;
+    if (file == NULL) return;
+    while (fgets(line, sizeof line, file) != NULL)
+    {
+        char* is = strchr(line, '=');
+        if (is == NULL) continue;
+        *is = 0;
+        char* key = line + strspn(line, " \t");
+        key[strcspn(key, " \t")] = 0;
+        char* end;
+        const float v = strtof(is + 1, &end);
+        if (end == is + 1) continue;
+        for (int i = 0; i < g_group_count; i++)
+            for (int k = 0; k < g_groups[i].count; k++)
+            {
+                Field* f = &g_groups[i].f[k];
+                snprintf(name, sizeof name, "%s.%s", g_groups[i].key, f->key);
+                if (strcmp(name, key)) continue;
+                if (!Within(f, v)) { hf->log(mod, "settings: %s in .settings.txt is out of range", name); continue; }
+                f->value = v;
+                n++;
+            }
+    }
+    fclose(file);
+    hf->log(mod, "settings: %d numbers from .settings.txt", n);
 }
 
 /* After the strikes, whose numbers are the ones to start from. */
@@ -60,6 +113,7 @@ void SettingsAdd(const HfApi* hf, HfMod* mod)
         else if (i != STRIKE_STRAFE) AddField(g, "bombs", "Bombs dropped", "", 1.0f, MAX_BOMBS, 1.0f, (float)g_strikes[i].bombs);
         AddField(g, "call_in", "Call-in time", "s", CALL_IN_LEAST, CALL_IN_MOST, 1.0f, g_strikes[i].call_in);
     }
+    Load(hf, mod);
 }
 
 /* The explosions' rows are there, with the mod's own numbers in them. */

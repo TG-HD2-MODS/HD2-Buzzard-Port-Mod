@@ -2,7 +2,7 @@
 
 **Requires HellForge 0.5.0**, the stable release (mod SDK 20, game build 25480438). For HellForge 0.6.0-nightly.20261221 or newer, use Buzzard Port from this repository's `main` branch instead.
 
-Version 1.1. It does what Buzzard Port Version 1.1 for the nightly does. Its settings are now in the Vanilla Plus Megapack's Mod Options Menu, and the F7 screen is gone. Tested in the game on HellForge 0.5.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage, 200kg Bombing Run, Buzzard Rearm and (with Version 1.1) the settings menu. The 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
+Version 1.1. It does what Buzzard Port Version 1.1 for the nightly does. Its settings are now in the Vanilla Plus Megapack's Mod Options Menu or in a `.settings.txt` file, and the F7 screen is gone. Tested in the game on HellForge 0.5.0, solo: Pursuit Missile Strike, Heavy Strafing Run, Mini-Nuke Strike, Napalm Barrage, 200kg Bombing Run, Buzzard Rearm and (with Version 1.1) the settings menu. The 500kg, Smoke and Gas strikes are tested in the game on the nightly version only.
 
 The live game's Buzzard stratagems on HellForge's older game build: Mini-Nuke Strike, Napalm Barrage, 200kg
 Bombing Run, Pursuit Missile Strike, Heavy Strafing Run, Smoke Barrage, Gas Barrage, 500kg Bombing Run and Rearm. The aircraft,
@@ -77,9 +77,13 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 - Mission Control's "Launching smokescreen" and "Deploying smokescreen" are kept quiet, and their subtitles blank, while you carry a Buzzard strike, since the strikes are copies of the Orbital Smoke Strike. If anyone in the mission brought a smoke strike of the game's own, only while a Buzzard strike is under way.
 - If HELLDIVERS 2 is not found in Steam he stays silent and the strikes work as ever. The mod's log says which line was said and what its words are.
 
-## Change them in the game
+## Change them
 
-**Needs the [Vanilla Plus Megapack for HellForge 0.5.0](https://www.nexusmods.com/helldivers2/mods/19228) 0.2** (tested with 0.2.8), switched on beside this mod. Open the game's options and its MODS tab: "Buzzard strikes" and "Buzzard explosions" hold the settings. The megapack is not needed to play: without it every number stays as this mod has it. HellForge's own Vanilla Plus and megapack 0.1.1 have no way for other mods to add settings.
+**The in-game options are part of the mod's support for the Vanilla Plus Megapack.** Without the megapack, change the numbers in `.settings.txt` in the mod's folder: delete the `#` in front of a line, type your number, save and start the game again. A new version of the mod replaces that file, so keep a copy of your changes.
+
+### In the game
+
+**Needs the [Vanilla Plus Megapack for HellForge 0.5.0](https://www.nexusmods.com/helldivers2/mods/19228) 0.2** (tested with 0.2.8), switched on beside this mod. Open the game's options and its MODS tab: "Buzzard strikes" and "Buzzard explosions" hold the settings. The megapack is not needed to play: without it the numbers are this mod's, or those you set in `.settings.txt`. HellForge's own Vanilla Plus and megapack 0.1.1 have no way for other mods to add settings.
 
 | Strike | Group | Fields |
 |---|---|---|
@@ -92,7 +96,7 @@ The live game's Buzzard pilot talks to you over the radio, in his own voice:
 - A strafing run's changes count from your next call. An explosion's count at once. A bigger explosion reaches further but looks the same.
 - More bombs make a longer line, at the same distance between them; more mini-nukes land 25 m apart.
 - With a call-in time longer than its own, the aircraft still arrives as it usually does, near the end. With a shorter one the fly-by sound comes late, as it cannot start before the call.
-- The menu keeps them for your next games. This mod writes no file. Settings made with Version 1.0's F7 screen are not carried over, and its folder in `userdata\environment\Local\BuzzardPort` can be deleted.
+- The menu keeps them for your next games, and a number you have changed there counts over the file. The mod writes no file of its own. Settings made with Version 1.0's F7 screen are not carried over, and its folder in `userdata\environment\Local\BuzzardPort` can be deleted.
 - A full damage radius larger than the outer radius counts as the outer radius.
 - In co-op the number of bombs and the call-in time are the caller's.
 - In co-op a strafing run flies as the player who called it has set it, and the explosions are the host's.

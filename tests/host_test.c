@@ -78,6 +78,7 @@ static uint64_t Hash(const char* n) { return hf_wwise_id(n); }
 static int Load(HfMod* m, uint64_t p) { (void)m; (void)p; return HF_PACKAGE_RESIDENT; }
 static void Session(HfMod* m, HfSession* s) { (void)m; s->role = role; }
 static int Send(HfMod* m, uint64_t to, const void* d, uint32_t n) { (void)m; (void)to; CHECK(n == sizeof last_sent); memcpy(&last_sent, d, n); sent++; return 0; }
+static const char* ModFolder(HfMod* m) { (void)m; return getenv("LOCALAPPDATA"); }
 /* the megapack's Mod Options Menu: what was registered, and the numbers a player left there */
 typedef struct FakeSpec { const char* type; const char* label; const char* mod; const char* mod_id; const char* description; const char* const* choices;
     int32_t count, has_default; double def; int32_t has_min, has_max, has_step, pad; double min, max, step; int32_t flags, pad2; } FakeSpec;
@@ -702,10 +703,16 @@ int main(void)
 
     voice_missing = getenv("NO_VOICE") != NULL; /* the live game's voices are not there: all else goes on */
     char settings[400];
-    snprintf(settings, sizeof settings, "%s/settings.txt", getenv("LOCALAPPDATA"));
+    snprintf(settings, sizeof settings, "%s/.settings.txt", getenv("LOCALAPPDATA"));
+    FILE* file = fopen(settings, "w"); /* the player's: one good line among some that are not */
+    fputs("\xEF\xBB\xBF# a comment\r\n# strafing_run.length=100\r\n smoke_call.call_in = 17 \r\ngas_call.bombs=999\r\n200kg_call.bombs=\r\nnonsense\r\n", file);
+    fclose(file);
     menu_there = 1;
     no_activate = getenv("NO_ACTIVATE") != NULL; /* the hook that keeps a jet from being sent is not in: they must stay orbitals */
+    api.mod_folder = ModFolder;
     CHECK(hellforge_mod_init(&api, MOD) == 0);
+    CHECK(CallIn(STRIKE_SMOKE) == 17.0f && CallIn(STRIKE_GAS) == g_strikes[STRIKE_GAS].call_in); /* from the player's file */
+    for (int i = 0; i < g_group_count; i++) for (int k = 0; k < g_groups[i].count; k++) g_groups[i].f[k].value = g_groups[i].f[k].base; /* the rest is checked with the mod's own */
     damage[13].standard_damage = 1500; damage[13].durable_damage = 1400; /* the Eagle 500kg's, as copied */
     /* the W.A.S.P.'s row as it is known: that is what lets the live sounds be written */
     *(uint64_t*)((uint8_t*)&blast[4] + 0x38) = 0x74CEB90B77ECB16Cull;

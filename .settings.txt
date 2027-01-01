@@ -1,0 +1,112 @@
+# Buzzard 0.5.0 Port settings
+#
+# To change a number: delete the # at the start of its line, type your number, save,
+# and start the game again. A line with # in front keeps the mod's own number.
+#
+# A new version of the mod replaces this file, so keep a copy of your changes.
+# With the Vanilla Plus Megapack, a number you have changed in its MODS menu counts over this file.
+# In co-op, explosions are the host's; bombs and call-in time are the caller's.
+
+# ---- Mini-Nuke Strike ----
+# Explosion: Damage, 0 to 100000
+#mini_nuke_blast.damage = 10000
+# Explosion: Full damage radius (m), 0 to 100
+#mini_nuke_blast.inner_radius = 17
+# Explosion: Outer radius (m), 0 to 100
+#mini_nuke_blast.outer_radius = 25
+# Explosion: Shockwave radius (m), 0 to 150
+#mini_nuke_blast.shockwave_radius = 45
+# Bombs dropped, 1 to 50
+#mini_nuke_call.bombs = 1
+# Call-in time (s), 5 to 60
+#mini_nuke_call.call_in = 10
+
+# ---- Napalm Barrage ----
+# Explosion: Damage, 0 to 100000
+#napalm_blast.damage = 250
+# Explosion: Full damage radius (m), 0 to 100
+#napalm_blast.inner_radius = 1.6
+# Explosion: Outer radius (m), 0 to 100
+#napalm_blast.outer_radius = 8
+# Explosion: Shockwave radius (m), 0 to 150
+#napalm_blast.shockwave_radius = 10
+# Bombs dropped, 1 to 50
+#napalm_call.bombs = 25
+# Call-in time (s), 5 to 60
+#napalm_call.call_in = 11
+
+# ---- 200kg Bombing Run ----
+# Explosion: Damage, 0 to 100000
+#200kg_blast.damage = 1500
+# Explosion: Full damage radius (m), 0 to 100
+#200kg_blast.inner_radius = 5.3
+# Explosion: Outer radius (m), 0 to 100
+#200kg_blast.outer_radius = 16
+# Explosion: Shockwave radius (m), 0 to 150
+#200kg_blast.shockwave_radius = 20
+# Bombs dropped, 1 to 50
+#200kg_call.bombs = 25
+# Call-in time (s), 5 to 60
+#200kg_call.call_in = 11
+
+# ---- Pursuit Missile Strike ----
+# Explosion: Damage, 0 to 100000
+#missile_blast.damage = 600
+# Explosion: Full damage radius (m), 0 to 100
+#missile_blast.inner_radius = 2.5
+# Explosion: Outer radius (m), 0 to 100
+#missile_blast.outer_radius = 5
+# Explosion: Shockwave radius (m), 0 to 150
+#missile_blast.shockwave_radius = 7
+# Bursts of 4 missiles, 1 to 16
+#missile_call.bombs = 12
+# Call-in time (s), 5 to 60
+#missile_call.call_in = 10
+
+# ---- Heavy Strafing Run ----
+# Length (m), 20 to 300
+#strafing_run.length = 80
+# Attack duration (s), 0.5 to 3
+#strafing_run.duration = 1
+# Round burst: Damage, 0 to 100000
+#round_blast.damage = 150
+# Round burst: Full damage radius (m), 0 to 100
+#round_blast.inner_radius = 2
+# Round burst: Outer radius (m), 0 to 100
+#round_blast.outer_radius = 4
+# Round burst: Shockwave radius (m), 0 to 150
+#round_blast.shockwave_radius = 5.5
+# Call-in time (s), 5 to 60
+#strafing_call.call_in = 9
+
+# ---- Smoke Barrage ----
+# Bombs dropped, 1 to 50
+#smoke_call.bombs = 12
+# Call-in time (s), 5 to 60
+#smoke_call.call_in = 11
+
+# ---- Gas Barrage ----
+# Explosion: Full damage radius (m), 0 to 100
+#gas_blast.inner_radius = 1
+# Explosion: Outer radius (m), 0 to 100
+#gas_blast.outer_radius = 12
+# Explosion: Shockwave radius (m), 0 to 150
+#gas_blast.shockwave_radius = 15
+# Bombs dropped, 1 to 50
+#gas_call.bombs = 12
+# Call-in time (s), 5 to 60
+#gas_call.call_in = 11
+
+# ---- 500kg Bombing Run ----
+# Explosion: Damage, of the Eagle's (%), 0 to 1000
+#500kg_blast.damage = 100
+# Explosion: Full damage radius (m), 0 to 100
+#500kg_blast.inner_radius = 10
+# Explosion: Outer radius (m), 0 to 100
+#500kg_blast.outer_radius = 25
+# Explosion: Shockwave radius (m), 0 to 150
+#500kg_blast.shockwave_radius = 35
+# Bombs dropped, 1 to 50
+#500kg_call.bombs = 6
+# Call-in time (s), 5 to 60
+#500kg_call.call_in = 11
